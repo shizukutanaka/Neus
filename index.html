@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-WPgQqQLA9v0dwCzQ0vwatAZT5s0vDUGH/Az77yjpVnI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-EPiSKILV+LIu2H1/TjVUYIpf4kLkes4RM+4iR0lP5bE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1145,6 +1145,24 @@ const escapeHtml=(s)=>String(s).replace(/[&<>"']/g,c=>HE[c]);
 const escapeAttr=escapeHtml;
 // Only allow http/https URLs in href/src attributes; javascript: and data: execute code.
 const safeHref=(url)=>{try{const p=new URL(url||'').protocol;return(p==='https:'||p==='http:')?url:'#';}catch{return'#';}};
+const isObj=(o)=>o!==null&&typeof o==='object'&&!Array.isArray(o);
+const isStrArray=(a)=>Array.isArray(a)&&a.every(x=>typeof x==='string');
+const optStrArray=(a)=>a===undefined||isStrArray(a);
+const optNum=(n)=>n===undefined||n===null||Number.isFinite(n);
+const validEvent=(ev)=>{
+  if(!isObj(ev)||typeof ev.id!=='string'||!ev.id)return false;
+  if(!isObj(ev.content)||!isObj(ev.source)||!isObj(ev.state)||!isObj(ev.meta))return false;
+  if(!Number.isFinite(ev.timestamp))return false;
+  if(ev.publishedAt!==undefined&&!Number.isFinite(ev.publishedAt))return false;
+  if(ev.content.title!==undefined&&typeof ev.content.title!=='string')return false;
+  if(!optStrArray(ev.meta.userTags)||!optStrArray(ev.meta.autoTags)||!optStrArray(ev.links))return false;
+  if(ev.meta.keywordMatched!==undefined){
+    const km=ev.meta.keywordMatched;
+    if(!isObj(km)||!optStrArray(km.watch)||!optStrArray(km.block))return false;
+  }
+  if(ev.url)ev.url=safeHref(ev.url);  // sanitize imported event URLs
+  return true;
+};
 // YAML スカラーを二重引用符で安全に包む。フィードのタイトル/ソース名に含まれる `:` や改行が
 // frontmatter を壊す/キー注入するのを防ぐ。MarkdownExporter と WordExporter で共有。
 // YAML の二重引用符スカラーへ安全に埋め込む。`\` `"` `\n` に加えて **`\r` と制御文字**も
@@ -3563,6 +3581,7 @@ const WordExporter={
     let imported=0;
     for(const ev of (Array.isArray(dump.items)?dump.items:[])){
       if(!ev||!ev.hash||!ev.id)continue;
+      if(!validEvent(ev))continue;
       // withHashGate: 同じ hash へ書き込む他経路(RSS取り込み等)と直列化する。
       const wasImported=await withHashGate(ev.hash,async()=>{
         if(await Store.findByHash(ev.hash))return false;
@@ -4980,24 +4999,6 @@ $('#restore-file').addEventListener('change',async(e)=>{
   // 並び順・ダイジェストの期間・再浮上のスコアを支える値で、数値でないと比較が NaN になり
   // 並びが不定になる。復元は既存データを消してから書き込むため、ここで通してしまうと
   // 壊れたデータで上書きされた状態から戻せない(この検証が「消す前」にある理由そのもの)。
-  const isObj=(o)=>o!==null&&typeof o==='object'&&!Array.isArray(o);
-  const isStrArray=(a)=>Array.isArray(a)&&a.every(x=>typeof x==='string');
-  const optStrArray=(a)=>a===undefined||isStrArray(a);
-  const optNum=(n)=>n===undefined||n===null||Number.isFinite(n);
-  const validEvent=(ev)=>{
-    if(!isObj(ev)||typeof ev.id!=='string'||!ev.id)return false;
-    if(!isObj(ev.content)||!isObj(ev.source)||!isObj(ev.state)||!isObj(ev.meta))return false;
-    if(!Number.isFinite(ev.timestamp))return false;
-    if(ev.publishedAt!==undefined&&!Number.isFinite(ev.publishedAt))return false;
-    if(ev.content.title!==undefined&&typeof ev.content.title!=='string')return false;
-    if(!optStrArray(ev.meta.userTags)||!optStrArray(ev.meta.autoTags)||!optStrArray(ev.links))return false;
-    if(ev.meta.keywordMatched!==undefined){
-      const km=ev.meta.keywordMatched;
-      if(!isObj(km)||!optStrArray(km.watch)||!optStrArray(km.block))return false;
-    }
-    if(ev.url)ev.url=safeHref(ev.url);  // sanitize imported event URLs
-    return true;
-  };
   const validWord=(w)=>{
     // `term` は `wordSlug(word.term)`(Vault/JSON書き出し)と
     // `(word.term||'').trim()`(収集クエリ)で参照されるため、文字列でないと**その単語の
