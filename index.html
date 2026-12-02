@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-EPiSKILV+LIu2H1/TjVUYIpf4kLkes4RM+4iR0lP5bE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-5X+NOAsVqMLw95orjPU3/0W68ii0JwnEcqIs2FnGktg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -2732,8 +2732,13 @@ const InterestProfile=(()=>{
   }
   async function load(){
     try{
-      const saved=await Store.getSetting('interest-profile');
-      if(saved?.vocab){
+      const raw=await Store.getSetting('interest-profile');
+      if(raw?.vocab){
+        const saved={
+          ...raw,
+          updatedAt:Number.isFinite(raw.updatedAt)?raw.updatedAt:undefined,
+          vocab:(Array.isArray(raw.vocab)?raw.vocab:[]).filter(validInterestVocabEntry),
+        };
         // Apply time-based decay: interestDecay per day elapsed since last save.
         const daysSince=saved.updatedAt?(Date.now()-saved.updatedAt)/(24*60*60*1000):0;
         const d=Math.pow(CONFIG.interestDecay,Math.max(0,daysSince));
@@ -4970,6 +4975,11 @@ $('#stats-backup').addEventListener('click',async()=>{
   }catch(err){console.error('[stats-backup]',err);toast(currentLang==='ja'?'エクスポート失敗':'export failed','err');}
 });
 
+function validInterestVocabEntry(entry){
+  if(!Array.isArray(entry)||entry.length!==2)return false;
+  const[w,e]=entry;
+  return typeof w==='string'&&e!==null&&typeof e==='object'&&!Array.isArray(e)&&Number.isFinite(e.pos)&&Number.isFinite(e.neg);
+}
 // 復元されるキーワードルールの形を検証する。`matchRule` が触るのは `pattern` / `mode` /
 // `case` で、`pattern` が文字列でないと非regexモードで throw する。部分的に取り込むと
 // 「どれが壊れているか分からない状態」になるので、round 81 と同じく**丸ごと拒否**する。
@@ -4983,6 +4993,13 @@ function validKeywordRules(kr){
     if(!Array.isArray(list))return false;
     if(!list.every(validRule))return false;
   }
+  return true;
+}
+function validInterestProfile(ip){
+  if(ip===undefined||ip===null)return true;
+  if(typeof ip!=='object'||Array.isArray(ip))return false;
+  if(ip.updatedAt!==undefined&&!Number.isFinite(ip.updatedAt))return false;
+  if(ip.vocab!==undefined&&(!Array.isArray(ip.vocab)||!ip.vocab.every(validInterestVocabEntry)))return false;
   return true;
 }
 $('#stats-restore').addEventListener('click',()=>$('#restore-file').click());
@@ -5037,6 +5054,9 @@ $('#restore-file').addEventListener('change',async(e)=>{
   // 出たまま何も増えない。イベントと単語は round 65 で既に検証済み。ここが残っていた。
   if(dump.settings&&'keyword-rules'in dump.settings&&!validKeywordRules(dump.settings['keyword-rules'])){
     toast(currentLang==='ja'?'バックアップのキーワードルールが不正です':'backup has malformed keyword rules','err');return;
+  }
+  if(dump.settings&&'interest-profile'in dump.settings&&!validInterestProfile(dump.settings['interest-profile'])){
+    toast(currentLang==='ja'?'バックアップの興味プロファイルが不正です':'backup has malformed interest profile','err');return;
   }
   const settingsEntries=Object.entries(dump.settings||{}).filter(([k])=>RESTORE_SETTINGS_KEYS.has(k));
   try{
