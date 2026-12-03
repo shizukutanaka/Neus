@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-5X+NOAsVqMLw95orjPU3/0W68ii0JwnEcqIs2FnGktg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-GjFH+Z0XZmzf/qBjmEu5MdpDcWVFsSB6HZJvBq25Pkc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -5002,6 +5002,17 @@ function validInterestProfile(ip){
   if(ip.vocab!==undefined&&(!Array.isArray(ip.vocab)||!ip.vocab.every(validInterestVocabEntry)))return false;
   return true;
 }
+function validByok(b){
+  if(b===undefined||b===null)return true;
+  if(typeof b!=='object'||Array.isArray(b))return false;
+  if(b.enabled!==undefined&&typeof b.enabled!=='boolean')return false;
+  if(b.provider!==undefined&&(typeof b.provider!=='string'||!Object.prototype.hasOwnProperty.call(CONFIG.byokDefaults,b.provider)))return false;
+  if(b.model!==undefined&&typeof b.model!=='string')return false;
+  if(b.budget!==undefined&&(!Number.isFinite(b.budget)||b.budget<0))return false;
+  if(b.encrypted!==undefined&&typeof b.encrypted!=='boolean')return false;
+  if(b.apiKey!==undefined&&typeof b.apiKey!=='string')return false;
+  return true;
+}
 $('#stats-restore').addEventListener('click',()=>$('#restore-file').click());
 $('#restore-file').addEventListener('change',async(e)=>{
   const file=e.target.files?.[0];if(!file)return;
@@ -5057,6 +5068,9 @@ $('#restore-file').addEventListener('change',async(e)=>{
   }
   if(dump.settings&&'interest-profile'in dump.settings&&!validInterestProfile(dump.settings['interest-profile'])){
     toast(currentLang==='ja'?'バックアップの興味プロファイルが不正です':'backup has malformed interest profile','err');return;
+  }
+  if(dump.settings&&'byok'in dump.settings&&!validByok(dump.settings['byok'])){
+    toast(currentLang==='ja'?'バックアップのBYOK設定が不正です':'backup has malformed BYOK settings','err');return;
   }
   const settingsEntries=Object.entries(dump.settings||{}).filter(([k])=>RESTORE_SETTINGS_KEYS.has(k));
   try{
