@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-GjFH+Z0XZmzf/qBjmEu5MdpDcWVFsSB6HZJvBq25Pkc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-1bEZ8BivrRjJ8jI26KJkI7TmNPskyVNx0JUqeVigtcg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -5013,6 +5013,22 @@ function validByok(b){
   if(b.apiKey!==undefined&&typeof b.apiKey!=='string')return false;
   return true;
 }
+function validLang(l){
+  if(l===undefined||l===null)return true;
+  return typeof l==='string'&&Object.prototype.hasOwnProperty.call(DICT,l);
+}
+function validAutoSync(s){
+  if(s===undefined||s===null)return true;
+  if(typeof s!=='object'||Array.isArray(s))return false;
+  if(s.enabled!==undefined&&typeof s.enabled!=='boolean')return false;
+  if(s.notify!==undefined&&typeof s.notify!=='boolean')return false;
+  if(s.interval!==undefined&&(typeof s.interval!=='string'||!Object.prototype.hasOwnProperty.call(CONFIG.syncIntervals,s.interval)))return false;
+  return true;
+}
+function validOnboardingDone(v){
+  if(v===undefined||v===null)return true;
+  return typeof v==='boolean';
+}
 $('#stats-restore').addEventListener('click',()=>$('#restore-file').click());
 $('#restore-file').addEventListener('change',async(e)=>{
   const file=e.target.files?.[0];if(!file)return;
@@ -5071,6 +5087,15 @@ $('#restore-file').addEventListener('change',async(e)=>{
   }
   if(dump.settings&&'byok'in dump.settings&&!validByok(dump.settings['byok'])){
     toast(currentLang==='ja'?'バックアップのBYOK設定が不正です':'backup has malformed BYOK settings','err');return;
+  }
+  if(dump.settings&&'lang'in dump.settings&&!validLang(dump.settings['lang'])){
+    toast(currentLang==='ja'?'バックアップの言語設定が不正です':'backup has malformed language settings','err');return;
+  }
+  if(dump.settings&&'auto-sync'in dump.settings&&!validAutoSync(dump.settings['auto-sync'])){
+    toast(currentLang==='ja'?'バックアップの自動取得設定が不正です':'backup has malformed auto-sync settings','err');return;
+  }
+  if(dump.settings&&'onboarding-done'in dump.settings&&!validOnboardingDone(dump.settings['onboarding-done'])){
+    toast(currentLang==='ja'?'バックアップのオンボーディング状態が不正です':'backup has malformed onboarding state','err');return;
   }
   const settingsEntries=Object.entries(dump.settings||{}).filter(([k])=>RESTORE_SETTINGS_KEYS.has(k));
   try{
