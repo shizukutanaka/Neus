@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-1bEZ8BivrRjJ8jI26KJkI7TmNPskyVNx0JUqeVigtcg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-7aOfwx501MijghEj2p79xvTHHBSmd2LlMpProhE+OAM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -5029,6 +5029,19 @@ function validOnboardingDone(v){
   if(v===undefined||v===null)return true;
   return typeof v==='boolean';
 }
+// Duplicate ids silently overwrite each other during restore, because Store.replaceAll
+// writes with `put`: the restored count then falls short of the backup's count and the
+// completion toast overstates what was imported. Rejecting the whole backup matches the
+// existing contract for malformed shapes — never silently drop records.
+function hasDuplicateIds(records){
+  const seen=new Set();
+  for(const r of records){
+    if(typeof r.id!=='string')continue; // id-less elements are the shape validators' job
+    if(seen.has(r.id))return true;
+    seen.add(r.id);
+  }
+  return false;
+}
 $('#stats-restore').addEventListener('click',()=>$('#restore-file').click());
 $('#restore-file').addEventListener('change',async(e)=>{
   const file=e.target.files?.[0];if(!file)return;
@@ -5070,6 +5083,9 @@ $('#restore-file').addEventListener('change',async(e)=>{
   if(!dump.events.every(validEvent)){toast(currentLang==='ja'?'バックアップのイベントデータが不正です':'backup has malformed events','err');return;}
   if(Array.isArray(dump.sources)&&!dump.sources.every(validSource)){toast(currentLang==='ja'?'バックアップのソースデータが不正です':'backup has malformed sources','err');return;}
   if(Array.isArray(dump.words)&&!dump.words.every(validWord)){toast(currentLang==='ja'?'バックアップの単語データが不正です':'backup has malformed words','err');return;}
+  if(hasDuplicateIds(dump.events)){toast(currentLang==='ja'?'バックアップのイベントデータにidの重複があります':'backup events have duplicate ids','err');return;}
+  if(Array.isArray(dump.sources)&&hasDuplicateIds(dump.sources)){toast(currentLang==='ja'?'バックアップのソースデータにidの重複があります':'backup sources have duplicate ids','err');return;}
+  if(Array.isArray(dump.words)&&hasDuplicateIds(dump.words)){toast(currentLang==='ja'?'バックアップの単語データにidの重複があります':'backup words have duplicate ids','err');return;}
   if(!await confirmAsync(t('backup.confirm')))return;
   // Atomic restore in a single IDB transaction: if any write fails, IDB rolls back the
   // clears too, so existing data is preserved (the rollback-impossible problem is solved).
