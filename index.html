@@ -2962,24 +2962,45 @@ function defaultSources(){
     :{wikipedia:true,news:true,reddit:true,hn:true,arxiv:false,qiita:false,zenn:false,hatena:false,github:false};
 }
 // インポート用: ドシエJSON(schema 1/2)から word オブジェクトを安全に再構成。無効なら null。
+// フィールドの検証水準は復元の validWord に揃える。ドシエ取り込みだけ素通りだったため、
+// 細工したファイル1件で (a) term が文字列でないと (w.term||'').trim() がここで throw し
+// 取り込み自体が無言で死ぬ、(b) questions 等の配列に null や素の文字列が混ざると保存後に
+// 描画・FTS 索引・ドシエ書き出しが throw し単語が恒久的に壊れる、(c) note/verdict.note の
+// 非文字列が後段の .trim() で throw する、という P-13 の残存があった。コンテナの型違いは
+// 既存の流儀どおり既定値へ落とし、配列の要素は validWord と同じ述語で通るものだけ残す
+// (importJson が items を validEvent で選別する流儀と一致)。数値フィールドは有限数で
+// なければ既定値へ (文字列の createdAt が残ると並び順が NaN で不定になる)。
 function wordFromImport(dump){
   if(!dump||dump.kind!=='word-dossier'||!dump.word)return null;
   const w=dump.word;
-  const term=(w.term||'').trim();
+  if(typeof w.term!=='string')return null;
+  const term=w.term.trim();
   if(!term)return null;
   const now=Date.now();
+  const strOr=(v,dflt)=>typeof v==='string'?v:dflt;
+  const numOr=(v,dflt)=>Number.isFinite(v)?v:dflt;
+  const wiki=isObj(w.wiki)?{...w.wiki}:null;
+  if(wiki){
+    // 消費側が title.trim() を呼ぶため、文字列でない sub-field は落とす (fetchWiki の
+    // 生成形は全て文字列なので正規の書き出しの往復は壊れない)。url/thumbnail は
+    // 復元側 validWord と同じく safeHref で無害化する。
+    if(typeof wiki.title!=='string')delete wiki.title;
+    if(typeof wiki.extract!=='string')delete wiki.extract;
+    if(wiki.url)wiki.url=safeHref(wiki.url);
+    if(wiki.thumbnail)wiki.thumbnail=safeHref(wiki.thumbnail);
+  }
   return{
-    id:uuid(),term,normalized:normalizeTerm(term),lang:w.lang||'en',
-    note:w.note||'',questionHistory:Array.isArray(w.questionHistory)?w.questionHistory:[],
+    id:uuid(),term,normalized:normalizeTerm(term),lang:strOr(w.lang,'en'),
+    note:strOr(w.note,''),questionHistory:Array.isArray(w.questionHistory)?w.questionHistory.filter(q=>isObj(q)&&typeof q.text==='string'&&optNum(q.at)):[],
     priorBelief:w.priorBelief||'curious',
-    sources:(w.sources&&typeof w.sources==='object')?{...defaultSources(),...w.sources}:defaultSources(),
+    sources:isObj(w.sources)?{...defaultSources(),...w.sources}:defaultSources(),
     enabled:w.enabled!==false,
-    verdict:{status:w.verdict?.status||'open',note:w.verdict?.note||''},verdictAt:w.verdictAt||null,
-    verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory:[],falsifier:typeof w.falsifier==='string'?w.falsifier:'',
-    questions:Array.isArray(w.questions)?w.questions:[],
-    createdAt:w.createdAt||now,reviewedAt:w.reviewedAt||now,
-    lastCollectedAt:w.lastCollectedAt||null,lastFetched:w.lastFetched||0,
-    wiki:w.wiki||null,lastErrors:w.lastErrors||null,
+    verdict:{status:isObj(w.verdict)?strOr(w.verdict.status,'open'):'open',note:isObj(w.verdict)?strOr(w.verdict.note,''):''},verdictAt:numOr(w.verdictAt,null),
+    verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory.filter(v=>isObj(v)&&typeof v.status==='string'&&(v.note===undefined||typeof v.note==='string')&&optNum(v.at)):[],falsifier:typeof w.falsifier==='string'?w.falsifier:'',
+    questions:Array.isArray(w.questions)?w.questions.filter(q=>isObj(q)&&typeof q.id==='string'&&typeof q.text==='string'&&optNum(q.createdAt)&&optNum(q.resolvedAt)):[],
+    createdAt:numOr(w.createdAt,now),reviewedAt:numOr(w.reviewedAt,now),
+    lastCollectedAt:numOr(w.lastCollectedAt,null),lastFetched:numOr(w.lastFetched,0),
+    wiki,lastErrors:isObj(w.lastErrors)?w.lastErrors:null,
   };
 }
 // 前回レビュー以降に収集されたアイテム(= 答えの変化)。語は「問い」、価値は差分。
