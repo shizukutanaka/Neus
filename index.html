@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-7aOfwx501MijghEj2p79xvTHHBSmd2LlMpProhE+OAM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-vF58+IFblJPAP30WZdoRSh524zFslS2/Qxa0OAGqy/I='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1160,6 +1160,17 @@ const validEvent=(ev)=>{
     const km=ev.meta.keywordMatched;
     if(!isObj(km)||!optStrArray(km.watch)||!optStrArray(km.block))return false;
   }
+  // 取り込み境界の文字数上限は、入る経路が変わっても同じでなければならない。
+  // title は全ての生成経路で capTitle(CONFIG.titleMaxChars) を通り、snippet はパーサが
+  // summary を 500 字へ切ったものだけが入る — アプリ自身が書き出したバックアップは
+  // 常にこの範囲内にある。ところが復元とドシエ取り込みは上限を一切見ておらず、
+  // 細工したファイル1件で FTS 索引の per-document 前提(1文書の gram 数が有界、
+  // tests/fts-scaling-envelope が固定)が崩れ、索引構築・検索・起動時 rebuild が
+  // 一斉に膨張する。capTitle のコメントがフィード経路について書いた構図そのもの。
+  // 拒否ではなく切り詰めなのは、取り込み側の挙動(黙って切る)に揃えるため。
+  // summary は生成側(Summarizer)が文字数で切っていないため対象外。
+  if(typeof ev.content.title==='string')ev.content.title=capTitle(ev.content.title);
+  if(typeof ev.content.snippet==='string'&&ev.content.snippet.length>500)ev.content.snippet=ev.content.snippet.slice(0,500);
   if(ev.url)ev.url=safeHref(ev.url);  // sanitize imported event URLs
   return true;
 };

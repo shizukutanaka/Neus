@@ -9,12 +9,12 @@
 // and the malformed record is what every later render reads.
 
 import { describe, it, expect } from 'vitest';
-import { extractConst, evaluate, source } from './helpers/from-source.mjs';
+import { extractConst, extractFunction, evaluate, source } from './helpers/from-source.mjs';
 
 const html = source();
 const { validEvent, validWord } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractConst('validEvent'), extractConst('validWord')].join('\n'),
-  ['validEvent', 'validWord']);
+  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractFunction('capTitle'), extractConst('validEvent'), extractConst('validWord')].join('\n'),
+  ['validEvent', 'validWord'], { CONFIG: { titleMaxChars: 300 } });
 
 const baseEvent = () => ({
   id: 'e1', timestamp: 1, hash: 'h1', url: 'https://example.test/a',

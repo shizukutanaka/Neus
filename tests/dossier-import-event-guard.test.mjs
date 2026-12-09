@@ -3,12 +3,14 @@
 // reading content/meta fields, persisting a poison record that crashed every later rebuild.
 
 import { describe, it, expect } from 'vitest';
-import { extractConst, evaluate, source } from './helpers/from-source.mjs';
+import { extractConst, extractFunction, evaluate, source } from './helpers/from-source.mjs';
 
 const html = source();
+// validEvent now also applies the ingest text caps via capTitle (see
+// tests/restore-count-limits.test.mjs), so the extraction must carry it and its CONFIG.
 const { validEvent } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('validEvent')].join('\n'),
-  ['validEvent']);
+  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractFunction('capTitle'), extractConst('validEvent')].join('\n'),
+  ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 
 const baseEvent = () => ({
   id: 'e1', timestamp: 1, hash: 'h1', url: 'https://example.test/a',
