@@ -18,24 +18,38 @@ let _id = 0;
 const uuid = () => 'id-' + (++_id);
 // Mirror of defaultSources() with currentLang='en' (the common test default).
 const defaultSources = () => ({ wikipedia: true, news: true, reddit: true, hn: true, arxiv: false, qiita: false, zenn: false, hatena: false, github: false });
+// Mirrors of the shared predicates wordFromImport relies on (index.html).
+const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
+const optNum = (n) => n === undefined || n === null || Number.isFinite(n);
+const safeHref = (url) => { try { const p = new URL(url || '').protocol; return (p === 'https:' || p === 'http:') ? url : '#'; } catch { return '#'; } };
 function wordFromImport(dump) {
   if (!dump || dump.kind !== 'word-dossier' || !dump.word) return null;
   const w = dump.word;
-  const term = (w.term || '').trim();
+  if (typeof w.term !== 'string') return null;
+  const term = w.term.trim();
   if (!term) return null;
   const now = Date.now();
+  const strOr = (v, dflt) => typeof v === 'string' ? v : dflt;
+  const numOr = (v, dflt) => Number.isFinite(v) ? v : dflt;
+  const wiki = isObj(w.wiki) ? { ...w.wiki } : null;
+  if (wiki) {
+    if (typeof wiki.title !== 'string') delete wiki.title;
+    if (typeof wiki.extract !== 'string') delete wiki.extract;
+    if (wiki.url) wiki.url = safeHref(wiki.url);
+    if (wiki.thumbnail) wiki.thumbnail = safeHref(wiki.thumbnail);
+  }
   return {
-    id: uuid(), term, normalized: normalizeTerm(term), lang: w.lang || 'en',
-    note: w.note || '', questionHistory: Array.isArray(w.questionHistory) ? w.questionHistory : [],
+    id: uuid(), term, normalized: normalizeTerm(term), lang: strOr(w.lang, 'en'),
+    note: strOr(w.note, ''), questionHistory: Array.isArray(w.questionHistory) ? w.questionHistory.filter(q => isObj(q) && typeof q.text === 'string' && optNum(q.at)) : [],
     priorBelief: w.priorBelief || 'curious',
-    sources: (w.sources && typeof w.sources === 'object') ? { ...defaultSources(), ...w.sources } : defaultSources(),
+    sources: isObj(w.sources) ? { ...defaultSources(), ...w.sources } : defaultSources(),
     enabled: w.enabled !== false,
-    verdict: { status: w.verdict?.status || 'open', note: w.verdict?.note || '' }, verdictAt: w.verdictAt || null,
-    verdictHistory: Array.isArray(w.verdictHistory) ? w.verdictHistory : [], falsifier: typeof w.falsifier === 'string' ? w.falsifier : '',
-    questions: Array.isArray(w.questions) ? w.questions : [],
-    createdAt: w.createdAt || now, reviewedAt: w.reviewedAt || now,
-    lastCollectedAt: w.lastCollectedAt || null, lastFetched: w.lastFetched || 0,
-    wiki: w.wiki || null, lastErrors: w.lastErrors || null,
+    verdict: { status: isObj(w.verdict) ? strOr(w.verdict.status, 'open') : 'open', note: isObj(w.verdict) ? strOr(w.verdict.note, '') : '' }, verdictAt: numOr(w.verdictAt, null),
+    verdictHistory: Array.isArray(w.verdictHistory) ? w.verdictHistory.filter(v => isObj(v) && typeof v.status === 'string' && (v.note === undefined || typeof v.note === 'string') && optNum(v.at)) : [], falsifier: typeof w.falsifier === 'string' ? w.falsifier : '',
+    questions: Array.isArray(w.questions) ? w.questions.filter(q => isObj(q) && typeof q.id === 'string' && typeof q.text === 'string' && optNum(q.createdAt) && optNum(q.resolvedAt)) : [],
+    createdAt: numOr(w.createdAt, now), reviewedAt: numOr(w.reviewedAt, now),
+    lastCollectedAt: numOr(w.lastCollectedAt, null), lastFetched: numOr(w.lastFetched, 0),
+    wiki, lastErrors: isObj(w.lastErrors) ? w.lastErrors : null,
   };
 }
 
@@ -164,6 +178,97 @@ describe('wordFromImport — reconstruction', () => {
   });
 });
 
+describe('wordFromImport — malformed field guards (P-13)', () => {
+  // Measured harm before the fix: each of these either threw inside wordFromImport
+  // (import died silently — importJson does not catch) or was stored verbatim and
+  // threw later in render / FTS indexing / dossier export, permanently breaking
+  // the word. The restore path's validWord already enforced every one of these
+  // shapes; the dossier import was the asymmetric gap.
+  it('rejects a non-string term instead of throwing on .trim()', () => {
+    expect(wordFromImport(dossier({ term: 123 }))).toBeNull();
+    expect(wordFromImport(dossier({ term: { x: 1 } }))).toBeNull();
+    expect(wordFromImport(dossier({ term: ['x'] }))).toBeNull();
+  });
+  it('drops malformed question items, keeps well-formed ones (incl. resolvedAt)', () => {
+    const good = { id: 'q1', text: 'drivers?', createdAt: 2, resolvedAt: 9 };
+    const w = wordFromImport(dossier({
+      term: 'x',
+      questions: [good, null, 'why?', { id: 7, text: 'numeric id' }, { id: 'q2', text: 5 }, { id: 'q3', text: 'bad clock', createdAt: 'soon' }],
+    }));
+    expect(w.questions).toEqual([good]);
+  });
+  it('drops malformed questionHistory / verdictHistory items', () => {
+    const w = wordFromImport(dossier({
+      term: 'x',
+      questionHistory: [{ text: 'old', at: 1 }, null, { text: 3, at: 2 }, 'bare'],
+      verdictHistory: [{ status: 'open', at: 1 }, null, { status: 9, at: 2 }, { status: 'answered', note: 4, at: 3 }],
+    }));
+    expect(w.questionHistory).toEqual([{ text: 'old', at: 1 }]);
+    expect(w.verdictHistory).toEqual([{ status: 'open', at: 1 }]);
+  });
+  it('coerces non-string note / verdict fields to safe defaults', () => {
+    const w = wordFromImport(dossier({ term: 'x', note: 123, verdict: { status: 'answered', note: { a: 1 } } }));
+    expect(w.note).toBe('');
+    expect(w.verdict).toEqual({ status: 'answered', note: '' });
+    const w2 = wordFromImport(dossier({ term: 'x', verdict: 'answered' }));
+    expect(w2.verdict).toEqual({ status: 'open', note: '' });
+  });
+  it('sanitizes wiki: drops non-string title/extract, safeHref on url/thumbnail, non-object to null', () => {
+    const w = wordFromImport(dossier({
+      term: 'x',
+      wiki: { title: 123, extract: 'def', url: 'javascript:alert(1)', thumbnail: 'https://upload.wikimedia.org/a.png', fetchedAt: 7 },
+    }));
+    expect(w.wiki.title).toBeUndefined();
+    expect(w.wiki.extract).toBe('def');
+    expect(w.wiki.url).toBe('#');
+    expect(w.wiki.thumbnail).toBe('https://upload.wikimedia.org/a.png');
+    expect(w.wiki.fetchedAt).toBe(7);
+    expect(wordFromImport(dossier({ term: 'x', wiki: 'a string' })).wiki).toBeNull();
+  });
+  it('coerces non-finite numeric fields to defaults instead of storing them verbatim', () => {
+    const before = Date.now();
+    const w = wordFromImport(dossier({ term: 'x', createdAt: 'abc', reviewedAt: {}, verdictAt: 'x', lastCollectedAt: 'y', lastFetched: '5' }));
+    expect(Number.isFinite(w.createdAt)).toBe(true);
+    expect(w.createdAt).toBeGreaterThanOrEqual(before);
+    expect(Number.isFinite(w.reviewedAt)).toBe(true);
+    expect(w.verdictAt).toBeNull();
+    expect(w.lastCollectedAt).toBeNull();
+    expect(w.lastFetched).toBe(0);
+  });
+  it('falls back to defaults for array sources / string lastErrors / numeric lang', () => {
+    const w = wordFromImport(dossier({ term: 'x', sources: ['q'], lastErrors: 'oops', lang: 42 }));
+    expect(w.sources).toEqual(defaultSources());
+    expect(w.lastErrors).toBeNull();
+    expect(w.lang).toBe('en');
+  });
+  it('round-trips a complete well-formed schema-2 word without losing inquiry state', () => {
+    const stored = {
+      term: 'WebGPU', lang: 'ja', note: 'ready?', questionHistory: [{ text: 'old q', at: 11 }],
+      priorBelief: 'skeptical', sources: { arxiv: true, wikipedia: false }, enabled: false,
+      verdict: { status: 'answered', note: 'settled' }, verdictAt: 99,
+      verdictHistory: [{ status: 'open', note: '', at: 1 }, { status: 'answered', note: 'settled', at: 99 }],
+      falsifier: 'a counter-study',
+      questions: [{ id: 'q1', text: 'open?', createdAt: 2 }, { id: 'q2', text: 'done?', createdAt: 3, resolvedAt: 8 }],
+      createdAt: 10, reviewedAt: 20, lastCollectedAt: 30, lastFetched: 5,
+      wiki: { title: 'WebGPU', extract: 'def', url: 'https://en.wikipedia.org/wiki/WebGPU', thumbnail: 'https://upload.wikimedia.org/t.png', fetchedAt: 40 },
+      lastErrors: { Wikipedia: 'fetch' },
+    };
+    const w = wordFromImport(dossier(stored));
+    expect(w.term).toBe('WebGPU');
+    expect(w.note).toBe('ready?');
+    expect(w.questionHistory).toEqual(stored.questionHistory);
+    expect(w.verdictHistory).toEqual(stored.verdictHistory);
+    expect(w.questions).toEqual(stored.questions);
+    expect(w.verdict).toEqual(stored.verdict);
+    expect(w.verdictAt).toBe(99);
+    expect(w.createdAt).toBe(10);
+    expect(w.lastErrors).toEqual(stored.lastErrors);
+    expect(w.wiki).toEqual(stored.wiki);
+    expect(w.sources.arxiv).toBe(true);
+    expect(w.sources.wikipedia).toBe(false);
+  });
+});
+
 describe('import wiring (index.html)', () => {
   it('declares wordFromImport and an importJson exporter method', () => {
     expect(html).toContain('function wordFromImport');
@@ -182,9 +287,9 @@ describe('import wiring (index.html)', () => {
     expect(html).toContain("WordExporter.importJson(f)");
   });
   it('preserves verdictHistory in the wordFromImport wiring', () => {
-    expect(html).toContain('verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory:[]');
+    expect(html).toContain("verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory.filter(v=>isObj(v)&&typeof v.status==='string'");
   });
   it('preserves lastErrors in the wordFromImport wiring', () => {
-    expect(html).toContain('lastErrors:w.lastErrors||null');
+    expect(html).toContain('lastErrors:isObj(w.lastErrors)?w.lastErrors:null');
   });
 });

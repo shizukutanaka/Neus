@@ -98,7 +98,7 @@ describe('verdict-history wiring (index.html)', () => {
     expect(html).toContain('.word-vtrail{');
   });
   it('wordFromImport preserves verdictHistory', () => {
-    expect(html).toContain('verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory:[]');
+    expect(html).toContain("verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory.filter(v=>isObj(v)&&typeof v.status==='string'");
   });
   it('toWordJson exports verdictHistory for lossless round-trip', () => {
     expect(html).toContain('verdictHistory:word.verdictHistory||[]');

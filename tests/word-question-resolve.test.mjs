@@ -81,7 +81,7 @@ describe('question-resolution wiring (index.html)', () => {
   });
   it('resolvedAt rides along in the questions array (import/JSON round-trip)', () => {
     // questions are persisted as-is, so resolvedAt survives wordFromImport/toWordJson
-    expect(html).toContain('questions:Array.isArray(w.questions)?w.questions:[]');
+    expect(html).toContain("questions:Array.isArray(w.questions)?w.questions.filter(q=>isObj(q)&&typeof q.id==='string'&&typeof q.text==='string'");
     expect(html).toContain('questions:word.questions||[]');
   });
 });
