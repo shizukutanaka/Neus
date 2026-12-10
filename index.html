@@ -1154,6 +1154,10 @@ const validEvent=(ev)=>{
   if(!isObj(ev.content)||!isObj(ev.source)||!isObj(ev.state)||!isObj(ev.meta))return false;
   if(!Number.isFinite(ev.timestamp))return false;
   if(ev.publishedAt!==undefined&&!Number.isFinite(ev.publishedAt))return false;
+  // アプリが書き出す hash は sha256 の hex 文字列だけ。object/number 等が載るのは
+  // 細工ファイルだけで、IndexedDB の index get にそのまま渡ると DataError で
+  // 取り込みが途中終了し後続アイテムが黙って脱落する。欠落の可否は呼び出し側契約。
+  if(ev.hash!==undefined&&typeof ev.hash!=='string')return false;
   if(ev.content.title!==undefined&&typeof ev.content.title!=='string')return false;
   if(!optStrArray(ev.meta.userTags)||!optStrArray(ev.meta.autoTags)||!optStrArray(ev.links))return false;
   if(ev.meta.keywordMatched!==undefined){
