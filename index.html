@@ -2407,7 +2407,12 @@ const WORD_FEEDS={
     build:(q)=>`https://qiita.com/api/v2/items?query=${q}&per_page=30`,
     // JSON.parse throws on malformed input (collector records 'parse'). A valid-but-non-array
     // body (e.g. an error object returned with HTTP 200) yields no items rather than a TypeError.
-    parse:(text)=>{const d=JSON.parse(text);return Array.isArray(d)?d.map(it=>({title:capTitle(it.title)||'(untitled)',link:it.url,summary:RSSPoller.decodeEntities((it.rendered_body||it.body||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim().slice(0,500),publishedAt:sanePublishedAt(Date.parse(it.created_at)),author:it.user?.id||'',tags:(it.tags||[]).map(t=>t&&t.name).filter(Boolean),score:engagementScore(it.likes_count)})):[];}},
+    // Item shape is likewise third-party-controlled (the engagementScore note): one malformed
+    // item — a null element, non-array tags, a non-string body — threw a TypeError that failed
+    // the WHOLE page, so a single bad item in a 30-item response silently zeroed the feed on
+    // every collect. Convert each item under its own try/catch and skip it on error: the same
+    // "skip malformed item, keep the rest" rule as RSSPoller.parseFeed.
+    parse:(text)=>{const d=JSON.parse(text);return Array.isArray(d)?d.flatMap(it=>{try{return[{title:capTitle(it.title)||'(untitled)',link:it.url,summary:RSSPoller.decodeEntities((it.rendered_body||it.body||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim().slice(0,500),publishedAt:sanePublishedAt(Date.parse(it.created_at)),author:it.user?.id||'',tags:(it.tags||[]).map(t=>t&&t.name).filter(Boolean),score:engagementScore(it.likes_count)}];}catch{return[];}}):[];}},
   // Zenn は公式検索 API が無いためトピックの Atom フィードを使う。トピックは連結した小英数字
   // (+日本語)のみ(例 "Next.js"->"nextjs")。一致トピックが無ければ 404 が誠実に表示される。
   // topicStyle:true = トピックフィード設計(一致トピックが無ければ 404、取得失敗ではなく
@@ -4894,7 +4899,7 @@ $('#kw-save').addEventListener('click',async()=>{
     const VALID_W_ACTIONS=['highlight','star','tag'];
     const VALID_B_ACTIONS=['archive','delete'];
     for(const r of advWatch){
-      if(!r.pattern||typeof r.pattern!=='string'){setKwErr('watch rule: pattern required');return;}
+      if(!r?.pattern||typeof r.pattern!=='string'){setKwErr('watch rule: pattern required');return;}
       if(r.mode&&!VALID_MODES.includes(r.mode)){setKwErr(`invalid mode: ${r.mode}`);return;}
       if(r.scope&&!VALID_SCOPES.includes(r.scope)){setKwErr(`invalid scope: ${r.scope}`);return;}
       if(r.action&&!VALID_W_ACTIONS.includes(r.action)){setKwErr(`invalid watch action: ${r.action}`);return;}
@@ -4906,7 +4911,7 @@ $('#kw-save').addEventListener('click',async()=>{
       }
     }
     for(const r of advBlock){
-      if(!r.pattern||typeof r.pattern!=='string'){setKwErr('block rule: pattern required');return;}
+      if(!r?.pattern||typeof r.pattern!=='string'){setKwErr('block rule: pattern required');return;}
       if(r.mode&&!VALID_MODES.includes(r.mode)){setKwErr(`invalid mode: ${r.mode}`);return;}
       if(r.scope&&!VALID_SCOPES.includes(r.scope)){setKwErr(`invalid scope: ${r.scope}`);return;}
       if(r.action&&!VALID_B_ACTIONS.includes(r.action)){setKwErr(`invalid block action: ${r.action}`);return;}
@@ -5408,7 +5413,12 @@ $('#set-save').addEventListener('click',async()=>{
   const lang=$('#set-lang').value;
   const newPass=$('#set-pass-new').value.trim();
   const rawKey=$('#set-byok-key').value.trim();
-  const s={enabled:$('#set-byok-enabled').value==='true',provider:$('#set-byok-provider').value,model:$('#set-byok-model').value.trim()||undefined,budget:Number($('#set-byok-budget').value)||0,encrypted:false,apiKey:undefined};
+  // 予算は復元側 validByok の契約(有限・非負)に揃える。素の Number(...)||0 は -5 を通し
+  // (dailyCount>=budget が常時真になり、要約が「予算到達」の誤った理由で恒久的に止まる)、
+  // '1e999' の Infinity も通す(typeof は 'number' のため Summarizer の上限判定を素通りし、
+  // 実費の上限が開く)。契約外の値は最も安全な 0(=要約なし)へ倒す。
+  const budgetVal=Number($('#set-byok-budget').value);
+  const s={enabled:$('#set-byok-enabled').value==='true',provider:$('#set-byok-provider').value,model:$('#set-byok-model').value.trim()||undefined,budget:Number.isFinite(budgetVal)&&budgetVal>=0?budgetVal:0,encrypted:false,apiKey:undefined};
   if(s.enabled&&!rawKey&&!sessionPassphrase){toast(currentLang==='ja'?'APIキーが必要です':'api key required','err');return;}
   // APIキー処理
   const existingSettings=await Store.getSetting('byok');
