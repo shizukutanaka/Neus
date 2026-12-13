@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-ELD7CtRsrmfRMPJEwXPhtv/ZkGbpLU1tWgWyzOFz2P8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-Rq1kGY1cmpSKLmCdwt7VwVDSpM+N7IrxeYwqwM2AVHg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1159,6 +1159,10 @@ const validEvent=(ev)=>{
   // 取り込みが途中終了し後続アイテムが黙って脱落する。欠落の可否は呼び出し側契約。
   if(ev.hash!==undefined&&typeof ev.hash!=='string')return false;
   if(ev.content.title!==undefined&&typeof ev.content.title!=='string')return false;
+  // source.name は sourceTier / feedLabelOf が `(name||'').split('·')` で処理する。
+  // 数値や object が紛れ込むと復元した1件が層表示・空白検出を丸ごと落とすため、
+  // 文字列フィールドの型違いは既存の流儀どおり拒否する。
+  if(ev.source.name!==undefined&&typeof ev.source.name!=='string')return false;
   if(!optStrArray(ev.meta.userTags)||!optStrArray(ev.meta.autoTags)||!optStrArray(ev.links))return false;
   if(ev.meta.keywordMatched!==undefined){
     const km=ev.meta.keywordMatched;
@@ -1173,7 +1177,10 @@ const validEvent=(ev)=>{
   // 一斉に膨張する。capTitle のコメントがフィード経路について書いた構図そのもの。
   // 拒否ではなく切り詰めなのは、取り込み側の挙動(黙って切る)に揃えるため。
   // summary は生成側(Summarizer)が文字数で切っていないため対象外。
+  // source.name も同じ取り込み境界の文字列なので、入口が変わっても per-item の
+  // 長さ契約は同じに揃える。長さ超過は title と同じく拒否ではなく切り詰める。
   if(typeof ev.content.title==='string')ev.content.title=capTitle(ev.content.title);
+  if(typeof ev.source.name==='string')ev.source.name=capTitle(ev.source.name);
   if(typeof ev.content.snippet==='string'&&ev.content.snippet.length>500)ev.content.snippet=ev.content.snippet.slice(0,500);
   if(ev.url)ev.url=safeHref(ev.url);  // sanitize imported event URLs
   return true;
@@ -4620,7 +4627,7 @@ $('#src-add').addEventListener('click',async()=>{const url=$('#src-url').value.t
 $('#sources-list').addEventListener('click',async(e)=>{const del=e.target.closest('[data-src-del]');if(!del)return;try{await Store.deleteSource(del.dataset.srcDel);openSourcesModal();}catch(err){console.error('[sources-list delete]',err);toast(currentLang==='ja'?'削除に失敗しました':'delete failed','err');}});
 $('#modal-sources').addEventListener('click',(e)=>{if(e.target.id==='modal-sources')$('#modal-sources').classList.remove('show');});
 $('#opml-import').addEventListener('click',()=>$('#opml-file').click());
-$('#opml-file').addEventListener('change',async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const text=await file.text();e.target.value='';let parsed;try{parsed=OPML.parse(text);}catch{toast(currentLang==='ja'?'無効なOPMLです':'invalid OPML','err');return;}if(parsed.length===0){toast(currentLang==='ja'?'OPMLにソースがありません':'no sources in OPML','err');return;}let added=0,skipped=0;for(const p of parsed){if(safeHref(p.url)==='#'){skipped++;continue;}if(await Store.findSourceByUrl(p.url)){skipped++;continue;}await Store.putSource({id:uuid(),url:p.url,name:p.name,enabled:true,addedAt:Date.now()});added++;}toast(currentLang==='ja'?`${added}件追加、${skipped}件スキップ`:`imported ${added}, skipped ${skipped}`,'ok');openSourcesModal();}catch(err){console.error('[opml-import]',err);toast(currentLang==='ja'?'OPMLの取り込みに失敗しました':'OPML import failed','err');}});
+$('#opml-file').addEventListener('change',async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const text=await file.text();e.target.value='';let parsed;try{parsed=OPML.parse(text);}catch{toast(currentLang==='ja'?'無効なOPMLです':'invalid OPML','err');return;}if(parsed.length===0){toast(currentLang==='ja'?'OPMLにソースがありません':'no sources in OPML','err');return;}let added=0,skipped=0;for(const p of parsed){if(safeHref(p.url)==='#'){skipped++;continue;}if(await Store.findSourceByUrl(p.url)){skipped++;continue;}await Store.putSource({id:uuid(),url:p.url,name:capTitle(p.name),enabled:true,addedAt:Date.now()});added++;}toast(currentLang==='ja'?`${added}件追加、${skipped}件スキップ`:`imported ${added}, skipped ${skipped}`,'ok');openSourcesModal();}catch(err){console.error('[opml-import]',err);toast(currentLang==='ja'?'OPMLの取り込みに失敗しました':'OPML import failed','err');}});
 $('#opml-export').addEventListener('click',async()=>{try{const list=await Store.listSources();if(list.length===0){toast(currentLang==='ja'?'ソースなし':'no sources','err');return;}downloadFile(`neus-sources-${localDateKey()}.opml`,OPML.build(list),'application/xml');toast(currentLang==='ja'?`${list.length}件を書き出しました`:`exported ${list.length}`,'ok');}catch(err){console.error('[opml-export]',err);toast(currentLang==='ja'?'OPMLの書き出しに失敗しました':'OPML export failed','err');}});
 $('#bookmarklet-btn').addEventListener('click',()=>Bookmarklet.showUI());
 
@@ -5118,6 +5125,10 @@ $('#restore-file').addEventListener('change',async(e)=>{
   // **同期で** DataError になり、events を消した後に投げる — 検証はデータを消す前に、全 store で。
   const validSource=(src)=>{
     if(!isObj(src)||typeof src.id!=='string'||!src.id||typeof src.url!=='string')return false;
+    // events 側と同じ契約: name は表示・OPML書き出し・フィード照合に使われる文字列で、
+    // 型違いは拒否し、長さ超過だけは取り込み境界共通の capTitle で切り詰める。
+    if(src.name!==undefined&&typeof src.name!=='string')return false;
+    if(typeof src.name==='string')src.name=capTitle(src.name);
     src.url=safeHref(src.url);
     return true;
   };

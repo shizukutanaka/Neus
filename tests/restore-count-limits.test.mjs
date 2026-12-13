@@ -41,8 +41,8 @@ const { validEvent } = evaluate(
   [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractFunction('capTitle'), extractConst('validEvent')].join('\n'),
   ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 const { validSource } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('validSource')].join('\n'),
-  ['validSource']);
+  [extractConst('safeHref'), extractConst('isObj'), extractFunction('capTitle'), extractConst('validSource')].join('\n'),
+  ['validSource'], { CONFIG: { titleMaxChars: 300 } });
 const { validWord } = evaluate(
   [extractConst('safeHref'), extractConst('isObj'), extractConst('optNum'), extractConst('validWord')].join('\n'),
   ['validWord']);
