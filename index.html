@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-TirciI1HhFaEH4Wp3zX4z3AkWWru0EUgu/GHZNs8wxI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-iOTs5n/q3YAu+LjxZEzjgWGo2OwE9IlpRSzFrsO+mWI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1302,7 +1302,15 @@ function tokenize(text){
 // 実在の見出しは 200 字に収まるので、切っても表示・検索の実用性は落ちない。
 function capTitle(t){
   const s=String(t==null?'':t);
-  return s.length>CONFIG.titleMaxChars?s.slice(0,CONFIG.titleMaxChars):s;
+  if(s.length<=CONFIG.titleMaxChars)return s;
+  // Do not materialize Array.from(s): hostile inputs are the reason this cap exists.
+  // The iterator stops after the cap, so truncation cost stays bounded.
+  let end=0,count=0;
+  for(const ch of s){
+    if(count>=CONFIG.titleMaxChars)return s.slice(0,end);
+    end+=ch.length;count++;
+  }
+  return s;
 }
 
 function sanePublishedAt(ms){
