@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-Rq1kGY1cmpSKLmCdwt7VwVDSpM+N7IrxeYwqwM2AVHg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-TirciI1HhFaEH4Wp3zX4z3AkWWru0EUgu/GHZNs8wxI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -780,6 +780,11 @@ const CONFIG = Object.freeze({
   // 見出しの上限。snippet/summary は 500 字で切っているのに title は無制限だった。
   // title は FTS の N-gram 索引に入るため、巨大な title 1件で索引が膨張する(詳細は capTitle)。
   titleMaxChars:300,
+  // 利用者が選んだファイルを file.text() で全文読む3入口の byte 上限。
+  // 読み込み前に File.size で拒否する。値の根拠は readFileTextCapped のコメント参照。
+  opmlImportMaxBytes:1*1024*1024,
+  dossierImportMaxBytes:16*1024*1024,
+  backupRestoreMaxBytes:256*1024*1024,
   // フィードが申告する publishedAt を信用する上限(時計ずれの許容)。これを超える未来日付は
   // 「不明」として扱う。理由は sanePublishedAt のコメント参照。
   publishedAtMaxSkewMs:60*60*1000,
@@ -1149,6 +1154,38 @@ const isObj=(o)=>o!==null&&typeof o==='object'&&!Array.isArray(o);
 const isStrArray=(a)=>Array.isArray(a)&&a.every(x=>typeof x==='string');
 const optStrArray=(a)=>a===undefined||isStrArray(a);
 const optNum=(n)=>n===undefined||n===null||Number.isFinite(n);
+
+// file.text() は呼んだ時点で全文をメモリへ読む。OPML / ドシエ / 復元の3入口は
+// 利用者が選ぶ任意ファイルなので、File.size( byte )を読む前に見て、上限超なら
+// 本文へ一切触れず失敗させる。上限は正規利用の上限ではなく濫用の下限として引く:
+// OPML は購読リストで、アプリが書き出す最坏形(300字名・200字URL)でも 1MiB で
+// 千件級を収める。ドシエは1単語に紐づく項目群なので全量バックアップより小さい。
+// 復元だけは件数上限を置かない round 103 の判断と、実測済みの 100,000件級
+// バックアップ(182MB)を拒否しないよう大きく残す。
+async function readFileTextCapped(file,maxBytes){
+  if(file.size>maxBytes){
+    const err=new Error(`file too large: ${file.size} bytes (limit ${maxBytes})`);
+    err.code='file-too-large';err.size=file.size;err.maxBytes=maxBytes;
+    throw err;
+  }
+  return file.text();
+}
+
+function formatByteSize(bytes){
+  if(!Number.isFinite(bytes))return'unknown size';
+  if(bytes>=1024*1024)return`${Number((bytes/(1024*1024)).toFixed(1))}MB`;
+  if(bytes>=1024)return`${Number((bytes/1024).toFixed(1))}KB`;
+  return`${bytes}B`;
+}
+
+function fileTooLargeMessage(kind,size){
+  const maxBytes=kind==='opml'?CONFIG.opmlImportMaxBytes:kind==='dossier'?CONFIG.dossierImportMaxBytes:CONFIG.backupRestoreMaxBytes;
+  const label={opml:['OPMLファイル','OPML file'],dossier:['ドシエJSONファイル','dossier JSON file'],backup:['バックアップファイル','backup file']}[kind];
+  const [ja,en]=label||['ファイル','file'];
+  const actual=Number.isFinite(size)?`${size}${currentLang==='ja'?'バイト':' bytes'}`:'unknown size';
+  return currentLang==='ja'?`${ja}が大きすぎます(${actual}、上限${formatByteSize(maxBytes)})`:`${en} is too large (${actual}, limit ${formatByteSize(maxBytes)})`;
+}
+
 const validEvent=(ev)=>{
   if(!isObj(ev)||typeof ev.id!=='string'||!ev.id)return false;
   if(!isObj(ev.content)||!isObj(ev.source)||!isObj(ev.state)||!isObj(ev.meta))return false;
@@ -3622,7 +3659,8 @@ const WordExporter={
   // ドシエJSONを取込: 単語を復元し、付随アイテムも重複排除しつつ取り込む(往復可能)。
   async importJson(file){
     let dump;
-    try{dump=JSON.parse(await file.text());}catch{toast(currentLang==='ja'?'JSONを解析できません':'cannot parse JSON','err');return;}
+    try{dump=JSON.parse(await readFileTextCapped(file,CONFIG.dossierImportMaxBytes));}
+    catch(err){if(err?.code==='file-too-large')toast(fileTooLargeMessage('dossier',file.size),'err');else toast(currentLang==='ja'?'JSONを解析できません':'cannot parse JSON','err');return;}
     const word=wordFromImport(dump);
     if(!word){toast(currentLang==='ja'?'無効なドシエファイル':'invalid dossier file','err');return;}
     const existing=await Store.findWordByTerm(word.normalized);
@@ -4627,7 +4665,7 @@ $('#src-add').addEventListener('click',async()=>{const url=$('#src-url').value.t
 $('#sources-list').addEventListener('click',async(e)=>{const del=e.target.closest('[data-src-del]');if(!del)return;try{await Store.deleteSource(del.dataset.srcDel);openSourcesModal();}catch(err){console.error('[sources-list delete]',err);toast(currentLang==='ja'?'削除に失敗しました':'delete failed','err');}});
 $('#modal-sources').addEventListener('click',(e)=>{if(e.target.id==='modal-sources')$('#modal-sources').classList.remove('show');});
 $('#opml-import').addEventListener('click',()=>$('#opml-file').click());
-$('#opml-file').addEventListener('change',async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const text=await file.text();e.target.value='';let parsed;try{parsed=OPML.parse(text);}catch{toast(currentLang==='ja'?'無効なOPMLです':'invalid OPML','err');return;}if(parsed.length===0){toast(currentLang==='ja'?'OPMLにソースがありません':'no sources in OPML','err');return;}let added=0,skipped=0;for(const p of parsed){if(safeHref(p.url)==='#'){skipped++;continue;}if(await Store.findSourceByUrl(p.url)){skipped++;continue;}await Store.putSource({id:uuid(),url:p.url,name:capTitle(p.name),enabled:true,addedAt:Date.now()});added++;}toast(currentLang==='ja'?`${added}件追加、${skipped}件スキップ`:`imported ${added}, skipped ${skipped}`,'ok');openSourcesModal();}catch(err){console.error('[opml-import]',err);toast(currentLang==='ja'?'OPMLの取り込みに失敗しました':'OPML import failed','err');}});
+$('#opml-file').addEventListener('change',async(e)=>{const file=e.target.files?.[0];if(!file)return;e.target.value='';try{const text=await readFileTextCapped(file,CONFIG.opmlImportMaxBytes);let parsed;try{parsed=OPML.parse(text);}catch{toast(currentLang==='ja'?'無効なOPMLです':'invalid OPML','err');return;}if(parsed.length===0){toast(currentLang==='ja'?'OPMLにソースがありません':'no sources in OPML','err');return;}let added=0,skipped=0;for(const p of parsed){if(safeHref(p.url)==='#'){skipped++;continue;}if(await Store.findSourceByUrl(p.url)){skipped++;continue;}await Store.putSource({id:uuid(),url:p.url,name:capTitle(p.name),enabled:true,addedAt:Date.now()});added++;}toast(currentLang==='ja'?`${added}件追加、${skipped}件スキップ`:`imported ${added}, skipped ${skipped}`,'ok');openSourcesModal();}catch(err){if(err?.code==='file-too-large'){toast(fileTooLargeMessage('opml',file.size),'err');return;}console.error('[opml-import]',err);toast(currentLang==='ja'?'OPMLの取り込みに失敗しました':'OPML import failed','err');}});
 $('#opml-export').addEventListener('click',async()=>{try{const list=await Store.listSources();if(list.length===0){toast(currentLang==='ja'?'ソースなし':'no sources','err');return;}downloadFile(`neus-sources-${localDateKey()}.opml`,OPML.build(list),'application/xml');toast(currentLang==='ja'?`${list.length}件を書き出しました`:`exported ${list.length}`,'ok');}catch(err){console.error('[opml-export]',err);toast(currentLang==='ja'?'OPMLの書き出しに失敗しました':'OPML export failed','err');}});
 $('#bookmarklet-btn').addEventListener('click',()=>Bookmarklet.showUI());
 
@@ -5095,7 +5133,8 @@ $('#restore-file').addEventListener('change',async(e)=>{
   const file=e.target.files?.[0];if(!file)return;
   e.target.value='';
   let dump;
-  try{dump=JSON.parse(await file.text());}catch{toast(currentLang==='ja'?'不正なJSONです':'invalid JSON','err');return;}
+  try{dump=JSON.parse(await readFileTextCapped(file,CONFIG.backupRestoreMaxBytes));}
+  catch(err){if(err?.code==='file-too-large')toast(fileTooLargeMessage('backup',file.size),'err');else toast(currentLang==='ja'?'不正なJSONです':'invalid JSON','err');return;}
   if(dump.app!=='neus'||!Array.isArray(dump.events)){toast(currentLang==='ja'?'Neusのバックアップファイルではありません':'not a Neus backup','err');return;}
   // 退避前に全レコードの形を検証する。検証を後回しにすると既存データを消した後で
   // 不正なレコードに当たり、両方を失う(復元はロールバック不能)。
