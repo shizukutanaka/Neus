@@ -19,7 +19,7 @@ const validationSource = [
 const { validEvent } = evaluate(validationSource, ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 const { validSource } = evaluate(
   [extractConst('safeHref'), extractConst('isObj'), extractFunction('capTitle'), extractConst('validSource')].join('\n'),
-  ['validSource'], { CONFIG: { titleMaxChars: 300 } });
+  ['validSource'], { CONFIG: { titleMaxChars: 300, sourceUrlMaxChars: 2048 } });
 
 const baseEvent = () => ({
   id: 'e1', timestamp: 1, hash: 'h1', url: 'https://example.test/a',

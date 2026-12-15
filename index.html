@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-iOTs5n/q3YAu+LjxZEzjgWGo2OwE9IlpRSzFrsO+mWI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-3RRTFeAgx6CahXCBx10fBxLqZ4mbX1GNrSCjW7Zgtvg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -780,6 +780,9 @@ const CONFIG = Object.freeze({
   // 見出しの上限。snippet/summary は 500 字で切っているのに title は無制限だった。
   // title は FTS の N-gram 索引に入るため、巨大な title 1件で索引が膨張する(詳細は capTitle)。
   titleMaxChars:300,
+  // Feed URLs are repeated on every poll as part of the proxy query string. 2048 chars is an
+  // abuse ceiling, not a normal-use target: the app's preset/OPML-generated URLs are under ~200.
+  sourceUrlMaxChars:2048,
   // 利用者が選んだファイルを file.text() で全文読む3入口の byte 上限。
   // 読み込み前に File.size で拒否する。値の根拠は readFileTextCapped のコメント参照。
   opmlImportMaxBytes:1*1024*1024,
@@ -1313,6 +1316,52 @@ function capTitle(t){
   return s;
 }
 
+// Sources use the same boundary contract in every ingress path. `keyPath:'id'` means an
+// id-less record makes IDB throw synchronously; type-confused names break sourceTier and
+// feedLabelOf; unsafe URLs must be rejected rather than silently rewritten to '#'; and a
+// lone surrogate cannot be represented faithfully in OPML/XML export (it also makes
+// encodeURIComponent(source.url) throw before polling). Over-long names are truncated with
+// capTitle instead of rejected, matching events. URLs are rejected rather than truncated:
+// cutting a URL would silently retarget the feed. Optional fields are validated only where
+// the app writes and consumes them; unknown extension fields remain untouched for forwards
+// compatibility and are already bounded by the file-level import caps.
+const validSource=(src)=>{
+  const wellFormed=(s)=>{
+    for(let i=0;i<s.length;i++){
+      const c=s.charCodeAt(i);
+      if(c>=0xD800&&c<=0xDBFF){
+        const n=s.charCodeAt(i+1);
+        if(!(n>=0xDC00&&n<=0xDFFF))return false;
+        i++;
+      }else if(c>=0xDC00&&c<=0xDFFF)return false;
+    }
+    return true;
+  };
+  // Match what Chromium accepts in a fetch header. Measured in the lane browser: non-Latin-1
+  // (including lone surrogates) throws "String contains non ISO-8859-1 code point", while
+  // NUL/CR/LF throw "Invalid value". A bad restored validator must not make polling throw.
+  const headerSafe=(s)=>{
+    for(let i=0;i<s.length;i++){
+      const c=s.charCodeAt(i);
+      if(c===0||c===10||c===13||c>0xff)return false;
+    }
+    return true;
+  };
+  if(!isObj(src)||typeof src.id!=='string'||!src.id||typeof src.url!=='string')return false;
+  if(!wellFormed(src.url)||src.url.length>CONFIG.sourceUrlMaxChars)return false;
+  const url=safeHref(src.url);
+  if(url==='#')return false;
+  src.url=url;
+  if(src.name!==undefined&&(typeof src.name!=='string'||!wellFormed(src.name)))return false;
+  if(typeof src.name==='string')src.name=capTitle(src.name);
+  if(src.enabled!==undefined&&typeof src.enabled!=='boolean')return false;
+  if(src.addedAt!==undefined&&!Number.isFinite(src.addedAt))return false;
+  if(src.type!==undefined&&typeof src.type!=='string')return false;
+  if(src.etag!==undefined&&(typeof src.etag!=='string'||!headerSafe(src.etag)))return false;
+  if(src.lastModified!==undefined&&(typeof src.lastModified!=='string'||!headerSafe(src.lastModified)))return false;
+  return true;
+};
+
 function sanePublishedAt(ms){
   if(typeof ms!=='number'||!Number.isFinite(ms))return undefined;
   if(ms>Date.now()+CONFIG.publishedAtMaxSkewMs)return undefined;
@@ -1501,7 +1550,7 @@ const Store=(()=>{
     async countUnread(){const all=await r2p(tx(['events']).objectStore('events').getAll());return all.filter(e=>!e.state.read&&!e.state.archived).length;},
     async countStarred(){const all=await r2p(tx(['events']).objectStore('events').getAll());return all.filter(e=>e.state.starred).length;},
     async countArchived(){const all=await r2p(tx(['events']).objectStore('events').getAll());return all.filter(e=>e.state.archived).length;},
-    async putSource(src){return r2p(tx(['sources'],'readwrite').objectStore('sources').put(src));},
+    async putSource(src){if(!validSource(src))throw new TypeError('invalid source record');return r2p(tx(['sources'],'readwrite').objectStore('sources').put(src));},
     async getSource(id){return r2p(tx(['sources']).objectStore('sources').get(id));},
     async listSources(){return r2p(tx(['sources']).objectStore('sources').getAll());},
     async findSourceByUrl(url){return(await this.listSources()).find(s=>s.url===url);},
@@ -2404,9 +2453,16 @@ const RSSPoller=(()=>{
     // 検証子を保存(次回のConditional GET用)
     const etag=res.headers.get('etag');const lastMod=res.headers.get('last-modified');
     if(etag||lastMod){
-      const s=await Store.getSource(source.id)||source;
-      if(etag)s.etag=etag;if(lastMod)s.lastModified=lastMod;
-      await Store.putSource(s);
+      try{
+        const s=await Store.getSource(source.id)||source;
+        if(etag)s.etag=etag;if(lastMod)s.lastModified=lastMod;
+        await Store.putSource(s);
+      }catch(err){
+        // A pre-hardening record may no longer satisfy the write contract. Losing the
+        // validator update is recoverable; aborting the whole poll after a successful
+        // fetch is not, so parse the response and leave the record unchanged.
+        console.warn('[RSSPoller] validator save failed:',err);
+      }
     }
     const text=await res.text();let items;
     try{items=parseFeed(text,source);}catch{Bus.publish('inbound.error',{source,error:'parse'});return 0;}
@@ -4643,7 +4699,7 @@ $('#modal-detail').addEventListener('click',(e)=>{if(e.target.id==='modal-detail
 async function openSourcesModal(){
   try{
     const list=await Store.listSources();
-    const html=list.map(s=>`<div class="source-item${s.enabled===false?' disabled':''}"><div><div class="name">${escapeHtml(s.name)}</div><div class="url">${escapeHtml(s.url)}</div></div><button data-src-del="${s.id}" type="button">DEL</button></div>`).join('')||`<div style="color:var(--fg-3);text-align:center;padding:12px;font-family:var(--font-mono);font-size:11px;">${currentLang==='ja'?'ソースなし':'no sources'}</div>`;
+    const html=list.map(s=>`<div class="source-item${s.enabled===false?' disabled':''}"><div><div class="name">${escapeHtml(s.name)}</div><div class="url">${escapeHtml(s.url)}</div></div><button data-src-del="${escapeAttr(s.id)}" type="button">DEL</button></div>`).join('')||`<div style="color:var(--fg-3);text-align:center;padding:12px;font-family:var(--font-mono);font-size:11px;">${currentLang==='ja'?'ソースなし':'no sources'}</div>`;
     $('#sources-list').innerHTML=html;$('#modal-sources').classList.add('show');
   }catch(err){console.error('[openSourcesModal]',err);toast(currentLang==='ja'?'ソースの読み込みに失敗しました':'failed to load sources','err');}
 }
@@ -5170,15 +5226,7 @@ $('#restore-file').addEventListener('change',async(e)=>{
   };
   // sources だけ検証が無かった。`keyPath:'id'` の store へ id の無いレコードを `put` すると
   // **同期で** DataError になり、events を消した後に投げる — 検証はデータを消す前に、全 store で。
-  const validSource=(src)=>{
-    if(!isObj(src)||typeof src.id!=='string'||!src.id||typeof src.url!=='string')return false;
-    // events 側と同じ契約: name は表示・OPML書き出し・フィード照合に使われる文字列で、
-    // 型違いは拒否し、長さ超過だけは取り込み境界共通の capTitle で切り詰める。
-    if(src.name!==undefined&&typeof src.name!=='string')return false;
-    if(typeof src.name==='string')src.name=capTitle(src.name);
-    src.url=safeHref(src.url);
-    return true;
-  };
+  // 実際の判定は Store.putSource と共有する validSource(生成・更新・復元で同一契約)。
   if(!dump.events.every(validEvent)){toast(currentLang==='ja'?'バックアップのイベントデータが不正です':'backup has malformed events','err');return;}
   if(Array.isArray(dump.sources)&&!dump.sources.every(validSource)){toast(currentLang==='ja'?'バックアップのソースデータが不正です':'backup has malformed sources','err');return;}
   if(Array.isArray(dump.words)&&!dump.words.every(validWord)){toast(currentLang==='ja'?'バックアップの単語データが不正です':'backup has malformed words','err');return;}

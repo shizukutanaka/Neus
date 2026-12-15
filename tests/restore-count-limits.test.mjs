@@ -42,7 +42,7 @@ const { validEvent } = evaluate(
   ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 const { validSource } = evaluate(
   [extractConst('safeHref'), extractConst('isObj'), extractFunction('capTitle'), extractConst('validSource')].join('\n'),
-  ['validSource'], { CONFIG: { titleMaxChars: 300 } });
+  ['validSource'], { CONFIG: { titleMaxChars: 300, sourceUrlMaxChars: 2048 } });
 const { validWord } = evaluate(
   [extractConst('safeHref'), extractConst('isObj'), extractConst('optNum'), extractConst('validWord')].join('\n'),
   ['validWord']);
