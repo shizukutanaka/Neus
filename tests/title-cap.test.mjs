@@ -18,6 +18,7 @@
 // 実在の見出しは 200 字に収まるため、表示・検索の実用性は落ちない。
 
 import { describe, it, expect } from 'vitest';
+import { loadFunctions, extractFunction } from './helpers/from-source.mjs';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -26,11 +27,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 
 const CONFIG = { titleMaxChars: 300 };
-// Mirrors capTitle in index.html.
-function capTitle(t) {
-  const s = String(t == null ? '' : t);
-  return s.length > CONFIG.titleMaxChars ? s.slice(0, CONFIG.titleMaxChars) : s;
-}
+// Exercise the real extracted implementation rather than a mirror: this cap is a
+// security boundary, so a stale copy would leave the actual ingest path untested.
+const { capTitle } = loadFunctions(['capTitle'], { CONFIG });
 const bigramCount = (s) => Math.max(0, s.length - 1);
 
 describe('capTitle', () => {
@@ -83,9 +82,9 @@ describe('wiring (index.html)', () => {
   it('declares the limit', () => {
     expect(html).toContain('titleMaxChars:300,');
   });
-  it('defines the helper', () => {
+  it('defines the helper with code-point-aware truncation', () => {
     expect(html).toContain('function capTitle(t){');
-    expect(html).toContain('return s.length>CONFIG.titleMaxChars?s.slice(0,CONFIG.titleMaxChars):s;');
+    expect(extractFunction('capTitle')).toContain('for(const ch of s)');
   });
   it('applies at the RSS/Atom parse boundary', () => {
     expect(html).toContain("let title=capTitle(decodeEntities(get('title')))||'(untitled)';");
