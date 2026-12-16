@@ -9,7 +9,7 @@ const html = source();
 // validEvent now also applies the ingest text caps via capTitle (see
 // tests/restore-count-limits.test.mjs), so the extraction must carry it and its CONFIG.
 const { validEvent } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractFunction('capTitle'), extractConst('validEvent')].join('\n'),
+  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractFunction('capTitle'), extractFunction('capUtf16Units'), extractConst('validEvent')].join('\n'),
   ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 
 const baseEvent = () => ({

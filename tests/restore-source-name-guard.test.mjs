@@ -14,6 +14,7 @@ const validationSource = [
   extractConst('optStrArray'),
   extractConst('optNum'),
   extractFunction('capTitle'),
+  extractFunction('capUtf16Units'),
   extractConst('validEvent'),
 ].join('\n');
 const { validEvent } = evaluate(validationSource, ['validEvent'], { CONFIG: { titleMaxChars: 300 } });

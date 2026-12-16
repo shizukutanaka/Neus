@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-T1QHrKIBgkazW5w2TLJAdrt4j6fQLDcDMreUBVlar+Y='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-TKASHZsvcLWh8ZRe3/0Vr8g/FZqlEdpMs/TwOX9FgyM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1148,6 +1148,16 @@ function normalizeUrl(url){
   try{const u=new URL(url);u.hash='';['utm_source','utm_medium','utm_campaign','utm_term','utm_content','fbclid','gclid'].forEach(p=>u.searchParams.delete(p));return u.toString();}catch{return url;}
 }
 
+// Truncate by UTF-16 code units without leaving the high half of a surrogate pair.
+// Ingest caps are unit-based storage/index bounds; changing that unit would move
+// existing boundaries, so only the isolated trailing high surrogate is dropped.
+function capUtf16Units(s,max){
+  if(s.length<=max)return s;
+  const out=s.slice(0,max);
+  const c=out.charCodeAt(out.length-1);
+  return c>=0xD800&&c<=0xDBFF?out.slice(0,-1):out;
+}
+
 const HE={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escapeHtml=(s)=>String(s).replace(/[&<>"']/g,c=>HE[c]);
 const escapeAttr=escapeHtml;
@@ -1222,8 +1232,7 @@ const validEvent=(ev)=>{
   if(typeof ev.content.title==='string')ev.content.title=capTitle(ev.content.title);
   if(typeof ev.source.name==='string')ev.source.name=capTitle(ev.source.name);
   if(typeof ev.content.snippet==='string'&&ev.content.snippet.length>500){
-    const dropTrailingHighSurrogate=(s)=>{const c=s.charCodeAt(s.length-1);return c>=0xD800&&c<=0xDBFF?s.slice(0,-1):s;};
-    ev.content.snippet=dropTrailingHighSurrogate(ev.content.snippet.slice(0,500));
+    ev.content.snippet=capUtf16Units(ev.content.snippet,500);
   }
   if(ev.url)ev.url=safeHref(ev.url);  // sanitize imported event URLs
   return true;
@@ -2406,7 +2415,7 @@ const RSSPoller=(()=>{
           if(pub&&title.length>pub.length+3&&title.endsWith(' - '+pub))title=title.slice(0,-(pub.length+3)).trim();
         }
         const summaryRaw=get('description')||get('summary')||get('content');
-        const summary=decodeEntities(summaryRaw).replace(/<[^>]+>/g,'').trim().slice(0,500);
+        const summary=capUtf16Units(decodeEntities(summaryRaw).replace(/<[^>]+>/g,'').trim(),500);
         const pubDate=get('pubDate')||get('published')||get('updated')||get('dc\\:date');
         let media;
         const enc=item.querySelector('enclosure[url]');
@@ -2527,7 +2536,7 @@ const WORD_FEEDS={
     // the WHOLE page, so a single bad item in a 30-item response silently zeroed the feed on
     // every collect. Convert each item under its own try/catch and skip it on error: the same
     // "skip malformed item, keep the rest" rule as RSSPoller.parseFeed.
-    parse:(text)=>{const d=JSON.parse(text);return Array.isArray(d)?d.flatMap(it=>{try{return[{title:capTitle(it.title)||'(untitled)',link:it.url,summary:RSSPoller.decodeEntities((it.rendered_body||it.body||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim().slice(0,500),publishedAt:sanePublishedAt(Date.parse(it.created_at)),author:it.user?.id||'',tags:(it.tags||[]).map(t=>t&&t.name).filter(Boolean),score:engagementScore(it.likes_count)}];}catch{return[];}}):[];}},
+    parse:(text)=>{const d=JSON.parse(text);return Array.isArray(d)?d.flatMap(it=>{try{return[{title:capTitle(it.title)||'(untitled)',link:it.url,summary:capUtf16Units(RSSPoller.decodeEntities((it.rendered_body||it.body||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim(),500),publishedAt:sanePublishedAt(Date.parse(it.created_at)),author:it.user?.id||'',tags:(it.tags||[]).map(t=>t&&t.name).filter(Boolean),score:engagementScore(it.likes_count)}];}catch{return[];}}):[];}},
   // Zenn は公式検索 API が無いためトピックの Atom フィードを使う。トピックは連結した小英数字
   // (+日本語)のみ(例 "Next.js"->"nextjs")。一致トピックが無ければ 404 が誠実に表示される。
   // topicStyle:true = トピックフィード設計(一致トピックが無ければ 404、取得失敗ではなく

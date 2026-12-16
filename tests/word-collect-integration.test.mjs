@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest';
 
 // ===== Mirrored from index.html (RSSPoller / normalizeUrl / normalization) =====
 function decodeEntities(s){ if(!s||s.indexOf('&')<0)return s; const ta=document.createElement('textarea'); ta.innerHTML=s; return ta.value; }
+function capUtf16Units(s,max){ if(s.length<=max)return s; const out=s.slice(0,max); const c=out.charCodeAt(out.length-1); return c>=0xD800&&c<=0xDBFF?out.slice(0,-1):out; }
 function normalizeUrl(url){ try{ const u=new URL(url); u.hash=''; ['utm_source','utm_medium','utm_campaign','utm_term','utm_content','fbclid','gclid'].forEach(p=>u.searchParams.delete(p)); return u.toString(); }catch{ return url; } }
 function parseFeed(xml, source){
   const doc=new DOMParser().parseFromString(xml,'text/xml');
@@ -24,7 +25,7 @@ function parseFeed(xml, source){
       const link=item.querySelector('link[href]')?.getAttribute('href')||get('link')||'';
       const title=decodeEntities(get('title'))||'(untitled)';
       const summaryRaw=get('description')||get('summary')||get('content');
-      const summary=decodeEntities(summaryRaw).replace(/<[^>]+>/g,'').trim().slice(0,500);
+      const summary=capUtf16Units(decodeEntities(summaryRaw).replace(/<[^>]+>/g,'').trim(),500);
       const pubDate=get('pubDate')||get('published')||get('updated')||get('dc\\:date');
       items.push({ raw:{
         title, link:normalizeUrl(link), summary,

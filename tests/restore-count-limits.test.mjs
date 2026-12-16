@@ -38,7 +38,7 @@ import { extractConst, extractFunction, evaluate, source } from './helpers/from-
 const html = source();
 
 const { validEvent } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractFunction('capTitle'), extractConst('validEvent')].join('\n'),
+  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractFunction('capTitle'), extractFunction('capUtf16Units'), extractConst('validEvent')].join('\n'),
   ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 const { validSource } = evaluate(
   [extractConst('safeHref'), extractConst('isObj'), extractFunction('capTitle'), extractConst('validSource')].join('\n'),
@@ -93,7 +93,7 @@ describe('restore applies the ingest per-item text caps (truncation, not rejecti
   it('the caps live in validEvent itself, so both restore and dossier import get them', () => {
     const fn = extractConst('validEvent');
     expect(fn).toContain('capTitle(ev.content.title)');
-    expect(fn).toContain('ev.content.snippet.slice(0,500)');
+    expect(fn).toContain('capUtf16Units(ev.content.snippet,500)');
   });
 });
 
