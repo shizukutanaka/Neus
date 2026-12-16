@@ -171,7 +171,7 @@ APIキーは端末内のIndexedDBにのみ保存される。パスフレーズ�
 ```
 neus/
   desktop/main.mjs    # Electron の起動・ウィンドウ管理
-  index.html          # PWA本体 (~277KB、全ロジックインライン)
+  index.html          # PWA本体 (413,179B、全ロジックインライン)
   _worker.js          # Cloudflare Worker CORSプロキシ (/rss, /json)
   sw.js               # Service Worker
   manifest.json       # PWA設定(Share Target宣言含む)
@@ -183,7 +183,7 @@ neus/
   SPEC.md             # 仕様書(一次情報)
   ARCHITECTURE.md     # アーキテクチャ概観
   CHANGELOG.md        # 変更履歴
-  docs/adr/           # 設計判断記録(ADR 0001-0018)
+  docs/adr/           # 設計判断記録(25件、ADR 0001-0025)
   tests/              # Vitest単体テスト
   scripts/            # HTMLチェッカー等
 ```
