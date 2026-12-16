@@ -1221,7 +1221,10 @@ const validEvent=(ev)=>{
   // 長さ契約は同じに揃える。長さ超過は title と同じく拒否ではなく切り詰める。
   if(typeof ev.content.title==='string')ev.content.title=capTitle(ev.content.title);
   if(typeof ev.source.name==='string')ev.source.name=capTitle(ev.source.name);
-  if(typeof ev.content.snippet==='string'&&ev.content.snippet.length>500)ev.content.snippet=ev.content.snippet.slice(0,500);
+  if(typeof ev.content.snippet==='string'&&ev.content.snippet.length>500){
+    const dropTrailingHighSurrogate=(s)=>{const c=s.charCodeAt(s.length-1);return c>=0xD800&&c<=0xDBFF?s.slice(0,-1):s;};
+    ev.content.snippet=dropTrailingHighSurrogate(ev.content.snippet.slice(0,500));
+  }
   if(ev.url)ev.url=safeHref(ev.url);  // sanitize imported event URLs
   return true;
 };
