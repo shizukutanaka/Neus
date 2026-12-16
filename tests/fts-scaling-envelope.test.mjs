@@ -60,14 +60,14 @@ describe('what keeps per-document index cost bounded', () => {
   it('the RSS ingest path caps the snippet it stores', () => {
     // Without this, one feed with a 100KB <description> reaches most of the gram vocabulary
     // in a single document — roughly 100x a normal event's index footprint.
-    expect(html).toContain("const summary=decodeEntities(summaryRaw).replace(/<[^>]+>/g,'').trim().slice(0,500);");
+    expect(html).toContain("const summary=capUtf16Units(decodeEntities(summaryRaw).replace(/<[^>]+>/g,'').trim(),500);");
   });
 
   it('the JSON ingest path caps it too', () => {
     // A second path into the same index. Capping only one leaves the door open.
     const at = html.indexOf("parse:(text)=>{const d=JSON.parse(text);");
     expect(at, 'the JSON feed parser must still exist').toBeGreaterThan(-1);
-    expect(html.slice(at, at + 700)).toContain('.trim().slice(0,500)');
+    expect(html.slice(at, at + 700)).toContain('summary:capUtf16Units(');
   });
 
   it('titles are capped as well (round 51)', () => {

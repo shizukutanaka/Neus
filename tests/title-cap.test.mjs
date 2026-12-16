@@ -1,6 +1,6 @@
 // Neus — 見出し長の上限 (round 53)
 //
-// 発見: 取り込み時に `snippet` / `summary` は 500 字へ切っている(`.slice(0,500)`)のに、
+// 発見: 取り込み時に `snippet` / `summary` は 500 単位へ切っているのに、
 // **`title` だけ無制限**だった。そして `title` は FTSIndex の N-gram 対象
 // (`eventText` の先頭要素)に入る。
 //
@@ -95,9 +95,9 @@ describe('wiring (index.html)', () => {
   it('applies to shared content, which also comes from outside', () => {
     expect(html).toContain('const displayTitle=capTitle(title)||nu;');
   });
-  it('snippet and summary keep their existing 500-char cut', () => {
+  it('snippet and summary keep their existing 500-unit cut', () => {
     // Guard that this change did not disturb the neighbouring limits.
-    expect(html).toContain(".trim().slice(0,500)");
+    expect(html).toContain('capUtf16Units(');
   });
   it('title still reaches the FTS index (the cap must not remove it from search)', () => {
     expect(html).toContain('function eventText(ev){return[ev.content.title,');

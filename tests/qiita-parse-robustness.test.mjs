@@ -17,9 +17,9 @@ import { extractConst, extractFunction, evaluate } from './helpers/from-source.m
 
 const CONFIG = evaluate(extractConst('CONFIG'), ['CONFIG']).CONFIG;
 const fns = evaluate(
-  [extractFunction('capTitle'), extractFunction('sanePublishedAt'), extractFunction('engagementScore')].join('\n'),
-  ['capTitle', 'sanePublishedAt', 'engagementScore'], { CONFIG });
-const RSSPoller = evaluate(extractConst('RSSPoller'), ['RSSPoller'], { CONFIG }).RSSPoller;
+  [extractFunction('normalizeUrl'), extractFunction('capUtf16Units'), extractFunction('capTitle'), extractFunction('sanePublishedAt'), extractFunction('engagementScore')].join('\n'),
+  ['normalizeUrl', 'capUtf16Units', 'capTitle', 'sanePublishedAt', 'engagementScore'], { CONFIG });
+const RSSPoller = evaluate(extractConst('RSSPoller'), ['RSSPoller'], { CONFIG, ...fns }).RSSPoller;
 const normalizeSlugInput = evaluate(extractConst('normalizeSlugInput'), ['normalizeSlugInput']).normalizeSlugInput;
 const WORD_FEEDS = evaluate(extractConst('WORD_FEEDS'), ['WORD_FEEDS'],
   { ...fns, RSSPoller, normalizeSlugInput }).WORD_FEEDS;

@@ -27,12 +27,13 @@ const SEARCH_FEEDS = {
 // Mirror of index.html: prefer rendered_body (HTML) over body (Markdown); strip tags then
 // decode entities (textarea trick works under jsdom, matching RSSPoller.decodeEntities).
 const decodeEntities = (s) => { if (!s || s.indexOf('&') < 0) return s; const ta = document.createElement('textarea'); ta.innerHTML = s; return ta.value; };
+const capUtf16Units = (s, max) => { if (s.length <= max) return s; const out = s.slice(0, max); const c = out.charCodeAt(out.length - 1); return c >= 0xD800 && c <= 0xDBFF ? out.slice(0, -1) : out; };
 // Shared engagement -> score helper (mirror of index.html engagementScore).
 const engagementScore = (n) => 50 + Math.min(25, Math.round(Math.log10((n || 0) + 1) * 12));
 const JSON_FEEDS = {
   qiita: { label: 'Qiita', kind: 'json',
     build: (q) => `https://qiita.com/api/v2/items?query=${q}&per_page=30`,
-    parse: (text) => { const d = JSON.parse(text); return Array.isArray(d) ? d.map(it => ({ title: it.title || '(untitled)', link: it.url, summary: decodeEntities((it.rendered_body || it.body || '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim().slice(0, 500), publishedAt: Date.parse(it.created_at) || undefined, author: it.user?.id || '', tags: (it.tags || []).map(t => t && t.name).filter(Boolean), score: engagementScore(it.likes_count) })) : []; } },
+    parse: (text) => { const d = JSON.parse(text); return Array.isArray(d) ? d.map(it => ({ title: it.title || '(untitled)', link: it.url, summary: capUtf16Units(decodeEntities((it.rendered_body || it.body || '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim(), 500), publishedAt: Date.parse(it.created_at) || undefined, author: it.user?.id || '', tags: (it.tags || []).map(t => t && t.name).filter(Boolean), score: engagementScore(it.likes_count) })) : []; } },
 };
 // Zenn: tag/topic Atom feed (no official search API), routed through /rss.
 // GitHub: Topics Atom feed (github.com/topics/{slug}.atom), routed through /rss.

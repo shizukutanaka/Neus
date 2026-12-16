@@ -13,7 +13,7 @@ import { extractConst, extractFunction, evaluate, source } from './helpers/from-
 
 const html = source();
 const { validEvent, validWord } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractFunction('capTitle'), extractConst('validEvent'), extractConst('validWord')].join('\n'),
+  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractConst('optNum'), extractFunction('capTitle'), extractFunction('capUtf16Units'), extractConst('validEvent'), extractConst('validWord')].join('\n'),
   ['validEvent', 'validWord'], { CONFIG: { titleMaxChars: 300 } });
 
 const baseEvent = () => ({

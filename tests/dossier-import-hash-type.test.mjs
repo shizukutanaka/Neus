@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { extractConst, extractFunction, evaluate } from './helpers/from-source.mjs';
 
 const { validEvent } = evaluate(
-  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractFunction('capTitle'), extractConst('validEvent')].join('\n'),
+  [extractConst('safeHref'), extractConst('isObj'), extractConst('isStrArray'), extractConst('optStrArray'), extractFunction('capTitle'), extractFunction('capUtf16Units'), extractConst('validEvent')].join('\n'),
   ['validEvent'], { CONFIG: { titleMaxChars: 300 } });
 
 const baseEvent = () => ({
