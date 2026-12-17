@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-/riuzWtl1ypavbOZ/99Z6yxPx4PqxTKC3kHB0Z0RL6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-l0w+BqOlWI0ngxxj5gm8Bt8y76fobC5Kz+hZ8zrFIGQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -2998,7 +2998,7 @@ const Summarizer=(()=>{
     // await が無い同期ブロックなので、他のイベントが割り込む余地がない。
     // 予算は利用者の実費の上限なので、超過は「要約が出ない」より重い不具合。
     dailyCount++;await persist();
-    const prompt=CONFIG.summaryPrompt.replace('{title}',ev.content.title).replace('{content}',(ev.content.body||ev.content.snippet||'').slice(0,4000));
+    const prompt=CONFIG.summaryPrompt.replace('{title}',ev.content.title).replace('{content}',capUtf16Units(ev.content.body||ev.content.snippet||'',4000));
     let text;
     // 失敗時は枠を返す(要約が得られていないため)。返さないと一時的な障害で枠だけが減る。
     try{if(s.provider==='anthropic')text=await callAnthropic(prompt,apiKey);else if(s.provider==='openai')text=await callOpenAI(prompt,apiKey);else if(s.provider==='gemini')text=await callGemini(prompt,apiKey);else if(s.provider==='qwen')text=await callQwen(prompt,apiKey);else if(s.provider==='gemma')text=await callGemma(prompt,apiKey);else if(s.provider==='glm')text=await callGlm(prompt,apiKey);else if(s.provider==='ollama')text=await callOllama(prompt,apiKey);else throw new Error('unknown_provider');}catch(err){dailyCount--;await persist();Bus.publish('summarizer.error',{ev,error:err.message});return null;}
@@ -3197,7 +3197,7 @@ function verdictStale(word,events){
 // 裁決の理由(なぜその結論か)を記録。空入力は変更なし、既存と同一も変更なし。
 // 裁決ステータスは別操作(setverd)で巡回するため、ここでは note のみ更新する。
 function verdictNotePatch(word,newText){
-  const text=(newText||'').trim().slice(0,280);
+  const text=capUtf16Units((newText||'').trim(),280);
   const cur=(word.verdict?.note||'').trim();
   if(text===cur)return null;
   return{verdict:{status:verdictOf(word),note:text}};
@@ -3205,7 +3205,7 @@ function verdictNotePatch(word,newText){
 // 反証条件(可謬性): 「何があれば結論を覆すか」を予め定める。反証条件を述べられない
 // 結論は知ではなく独断(ポパー/エレンコスの自己適用)。空入力・同一は変更なし。純粋関数。
 function falsifierPatch(word,newText){
-  const text=(newText||'').trim().slice(0,280);
+  const text=capUtf16Units((newText||'').trim(),280);
   const cur=(word.falsifier||'').trim();
   if(text===cur)return null;
   return{falsifier:text};
