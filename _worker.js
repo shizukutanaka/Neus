@@ -12,7 +12,7 @@
  *   - /rss Content-Type must match xml|rss|atom
  *   - /json target host must be on JSON_HOST_ALLOW (Wikipedia/Wikimedia + qiita.com per ADR-0017)
  *   - Target URL must be http(s)
- *   - No private IP ranges (SSRF prevention)
+ *   - Destination IP literals must be globally reachable (SSRF prevention)
  *   - No persistent state, no logs
  */
 
@@ -23,16 +23,154 @@ const JSON_HOST_ALLOW = /(^|\.)(wikipedia\.org|wikimedia\.org|qiita\.com)$/i;
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const TIMEOUT_MS = 15000;
 
-// Private/internal IP ranges — SSRF prevention.
-// WHATWG URL normalizes IPv4-mapped IPv6 to pure hex before this check runs,
-// e.g. [::ffff:127.0.0.1] → [::ffff:7f00:1]. Match both the plain IPv4 dotted
-// form (belt) and the hex-normalized IPv6 form (suspenders):
-//   127.x.x.x  → ::ffff:7f??:????  → \[::ffff:7f
-//   10.x.x.x   → ::ffff:0a??:????  → \[::ffff:a[0-9a-f][0-9a-f]:
-//   192.168.x.x → ::ffff:c0a8:??   → \[::ffff:c0a8:
-//   172.16-31.x → ::ffff:ac1[0-f]: → \[::ffff:ac1[0-9a-f]:
-//   169.254.x.x → ::ffff:a9fe:??   → \[::ffff:a9fe:
-const PRIVATE_HOST_RE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|169\.254\.|0\.0\.0\.0|\[::1?\]|\[::ffff:(7f|a[0-9a-f][0-9a-f]:|c0a8:|ac1[0-9a-f]:|a9fe:)|\[fc|\[fd|\[fe80)/i;
+// Destination IP literals must be globally reachable. The tables mirror the IANA
+// IPv4/IPv6 Special-Purpose Address Registries (2026-12-19). The longest-matching
+// row decides: only Globally Reachable=True may pass as a direct destination, while
+// False/N/A/blank rows are forbidden. IPv4-mapped, NAT64 well-known, 6to4, and
+// IPv4-compatible spellings are reduced to their embedded IPv4 destination first.
+const IPV4_SPECIAL_ROWS = [
+  ['0.0.0.0', 8, false],
+  ['0.0.0.0', 32, false],
+  ['10.0.0.0', 8, false],
+  ['100.64.0.0', 10, false],
+  ['127.0.0.0', 8, false],
+  ['169.254.0.0', 16, false],
+  ['172.16.0.0', 12, false],
+  ['192.0.0.0', 24, false],
+  ['192.0.0.0', 29, false],
+  ['192.0.0.8', 32, false],
+  ['192.0.0.9', 32, true],
+  ['192.0.0.10', 32, true],
+  ['192.0.0.170', 32, false],
+  ['192.0.0.171', 32, false],
+  ['192.0.2.0', 24, false],
+  ['192.31.196.0', 24, true],
+  ['192.52.193.0', 24, true],
+  ['192.88.99.0', 24, null],
+  ['192.88.99.2', 32, false],
+  ['192.168.0.0', 16, false],
+  ['192.175.48.0', 24, true],
+  ['198.18.0.0', 15, false],
+  ['198.51.100.0', 24, false],
+  ['203.0.113.0', 24, false],
+  ['240.0.0.0', 4, false],
+  ['255.255.255.255', 32, false],
+];
+
+const IPV6_SPECIAL_ROWS = [
+  ['::1', 128, false],
+  ['::', 128, false],
+  ['::ffff:0:0', 96, false],
+  ['64:ff9b::', 96, true],
+  ['64:ff9b:1::', 48, false],
+  ['100::', 64, false],
+  ['100:0:0:1::', 64, false],
+  ['2001::', 23, false],
+  ['2001::', 32, null],
+  ['2001:1::1', 128, true],
+  ['2001:1::2', 128, true],
+  ['2001:1::3', 128, true],
+  ['2001:2::', 48, false],
+  ['2001:3::', 32, true],
+  ['2001:4:112::', 48, true],
+  ['2001:10::', 28, null],
+  ['2001:20::', 28, true],
+  ['2001:30::', 28, true],
+  ['2001:db8::', 32, false],
+  ['2002::', 16, null],
+  ['2620:4f:8000::', 48, true],
+  ['3fff::', 20, false],
+  ['5f00::', 16, false],
+  ['fc00::', 7, false],
+  ['fe80::', 10, false],
+];
+
+function parseIPv4Literal(host) {
+  const parts = host.split('.');
+  if (parts.length !== 4) return null;
+  let value = 0n;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n > 255) return null;
+    value = (value << 8n) | BigInt(n);
+  }
+  return value;
+}
+
+function parseIPv6Literal(host) {
+  if (!host.startsWith('[') || !host.endsWith(']')) return null;
+  const sides = host.slice(1, -1).toLowerCase().split('::');
+  if (sides.length > 2) return null;
+  const parseSide = (side) => {
+    if (!side) return [];
+    const groups = side.split(':');
+    if (groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+    return groups.map((g) => parseInt(g, 16));
+  };
+  const left = parseSide(sides[0]);
+  const right = sides.length === 2 ? parseSide(sides[1]) : [];
+  if (!left || !right) return null;
+  let groups = left;
+  if (sides.length === 1) {
+    if (left.length !== 8) return null;
+  } else {
+    const zeros = 8 - left.length - right.length;
+    if (zeros < 1) return null;
+    groups = left.concat(Array(zeros).fill(0), right);
+  }
+  return groups.reduce((value, group) => (value << 16n) | BigInt(group), 0n);
+}
+
+const IPV4_SPECIAL = IPV4_SPECIAL_ROWS.map(([text, prefix, global]) => ({
+  base: parseIPv4Literal(text), prefix, global,
+}));
+const IPV6_SPECIAL = IPV6_SPECIAL_ROWS.map(([text, prefix, global]) => ({
+  base: parseIPv6Literal(`[${text}]`), prefix, global,
+}));
+const LOW32 = 0xffffffffn;
+const V4_MAPPED_BASE = parseIPv6Literal('[::ffff:0:0]');
+const NAT64_BASE = parseIPv6Literal('[64:ff9b::]');
+const SIXTO4_BASE = parseIPv6Literal('[2002::]');
+
+function inPrefix(value, base, bits, prefix) {
+  const shift = BigInt(bits - prefix);
+  return (value >> shift) === (base >> shift);
+}
+
+function longestSpecialRule(value, bits, rules) {
+  let best = null;
+  for (const rule of rules) {
+    if (!inPrefix(value, rule.base, bits, rule.prefix)) continue;
+    if (!best || rule.prefix > best.prefix) best = rule;
+  }
+  return best;
+}
+
+function ipv4GloballyReachable(value) {
+  const rule = longestSpecialRule(value, 32, IPV4_SPECIAL);
+  return rule ? rule.global === true : true;
+}
+
+function ipv6GloballyReachable(value) {
+  // IPv4-mapped and related transition forms denote an IPv4 destination; judge
+  // the embedded IPv4 address rather than the spelling used to carry it.
+  if (inPrefix(value, V4_MAPPED_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
+  if (inPrefix(value, NAT64_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
+  if (inPrefix(value, SIXTO4_BASE, 128, 16)) return ipv4GloballyReachable((value >> 80n) & LOW32);
+  if (inPrefix(value, 0n, 128, 96)) return ipv4GloballyReachable(value & LOW32);
+  const rule = longestSpecialRule(value, 128, IPV6_SPECIAL);
+  return rule ? rule.global === true : true;
+}
+
+function nonGlobalIPLiteral(hostname) {
+  const v4 = parseIPv4Literal(hostname);
+  if (v4 !== null) return !ipv4GloballyReachable(v4);
+  const v6 = parseIPv6Literal(hostname);
+  if (v6 !== null) return !ipv6GloballyReachable(v6);
+  return false;
+}
+
 const MAX_REDIRECTS = 5;
 
 // Read a response body up to MAX_SIZE bytes, stopping as soon as the cap is passed.
@@ -92,7 +230,7 @@ function validateTarget(raw) {
   let u;
   try { u = new URL(raw); } catch { return [null, 'invalid_url']; }
   if (!/^https?:$/.test(u.protocol)) return [null, 'invalid_protocol'];
-  if (PRIVATE_HOST_RE.test(u.hostname)) return [null, 'private_host_forbidden'];
+  if (/^localhost/i.test(u.hostname) || nonGlobalIPLiteral(u.hostname)) return [null, 'private_host_forbidden'];
   return [u, null];
 }
 
@@ -246,6 +384,10 @@ function handleRoot() {
     headers: { 'content-type': 'application/json', ...corsHeaders() },
   });
 }
+
+// Exported as a named binding so tests exercise the same validation boundary
+// the Worker uses; Cloudflare ignores additional module exports.
+export { validateTarget };
 
 export default {
   async fetch(request) {

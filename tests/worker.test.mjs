@@ -6,29 +6,15 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import worker, { validateTarget } from '../_worker.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// ===== Extract pure logic from _worker.js =====
-// Import the module and reconstruct testable surface.
-
-// PRIVATE_HOST_RE (copied — stays in sync via ci check)
-// WHATWG URL normalizes IPv4-mapped IPv6 to hex before PRIVATE_HOST_RE sees the hostname,
-// so the regex must match the normalized hex form, not the dotted IPv4 notation.
-// round 31: \[::1?\] (was \[::1\]) also blocks the bare unspecified address [::]
-// (equivalent to 0.0.0.0), which previously matched no pattern here.
-const PRIVATE_HOST_RE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|169\.254\.|0\.0\.0\.0|\[::1?\]|\[::ffff:(7f|a[0-9a-f][0-9a-f]:|c0a8:|ac1[0-9a-f]:|a9fe:)|\[fc|\[fd|\[fe80)/i;
+// validateTarget is the real exported Worker boundary. Redirect traversal remains
+// mirrored below because fetchValidated closes over the real network fetch.
 const MAX_REDIRECTS = 5;
 
 const RSS_CONTENT_RE = /xml|rss|atom|application\/feed/i;
-
-function validateTarget(raw) {
-  let u;
-  try { u = new URL(raw); } catch { return [null, 'invalid_url']; }
-  if (!/^https?:$/.test(u.protocol)) return [null, 'invalid_protocol'];
-  if (PRIVATE_HOST_RE.test(u.hostname)) return [null, 'private_host_forbidden'];
-  return [u, null];
-}
 
 // fetchValidated (copied — stays in sync via ci check)
 // round 31: fetch() used redirect:'follow', which only validates the FIRST URL — a
@@ -107,21 +93,59 @@ describe('validateTarget — SSRF prevention', () => {
     'http://localhost/rss',
     'http://127.0.0.1/feed',
     'http://127.0.0.99:8080/api',
+    'http://127.1/normalized-shorthand',
+    'http://0x7f000001/normalized-hex',
+    'http://2130706433/normalized-decimal',
     'http://10.0.0.1/internal',
     'http://10.255.255.255/secret',
     'http://192.168.1.1/router',
     'http://192.168.100.200/admin',
     'http://172.16.0.1/internal',
     'http://172.31.255.255/last',
-    'http://169.254.169.254/metadata',  // AWS metadata
+    'http://169.254.169.254/metadata',
     'http://0.0.0.0/any',
-    // IPv4-mapped IPv6 — resolve identically to their IPv4 counterparts at socket level
+    'http://0.1.2.3/this-network',
+    'http://100.64.0.0/cgnat-start',
+    'http://100.127.255.255/cgnat-end',
+    'http://192.0.0.1/ietf-assignments',
+    'http://192.0.0.8/dummy-address',
+    'http://192.0.0.170/nat64-discovery',
+    'http://192.0.2.10/test-net-1',
+    'http://192.88.99.1/deprecated-6to4-relay',
+    'http://198.18.0.0/benchmark-start',
+    'http://198.19.255.255/benchmark-end',
+    'http://198.51.100.10/test-net-2',
+    'http://203.0.113.10/test-net-3',
+    'http://240.0.0.1/reserved',
+    'http://255.255.255.255/limited-broadcast',
+    // IPv4-mapped IPv6 denotes the same IPv4 destination after WHATWG normalization.
     'http://[::ffff:127.0.0.1]/loopback',
     'http://[::ffff:10.0.0.1]/private',
     'http://[::ffff:192.168.1.1]/private',
     'http://[::ffff:172.16.0.1]/private',
     'http://[::ffff:169.254.169.254]/metadata',
-    'http://[::]/any',  // unspecified address, equivalent to 0.0.0.0 (round 31)
+    'http://[::ffff:100.64.0.1]/cgnat',
+    'http://[::ffff:6440:1]/normalized-cgnat',
+    'http://[::ffff:192.0.2.10]/test-net-1',
+    'http://[::ffff:198.18.0.1]/benchmark',
+    'http://[::]/any',
+    'http://[::1]/loopback',
+    'http://[::a00:1]/ipv4-compatible-private',
+    'http://[64:ff9b::a00:1]/nat64-private-embedded',
+    'http://[64:ff9b:1::1]/local-use-nat64',
+    'http://[100::1]/discard-only',
+    'http://[100:0:0:1::1]/dummy-prefix',
+    'http://[2001::1]/teredo-not-affirmatively-global',
+    'http://[2001:100::1]/ietf-unallocated-residual',
+    'http://[2001:2::1]/benchmarking',
+    'http://[2001:10::1]/deprecated-orchid',
+    'http://[2001:db8::1]/documentation',
+    'http://[2002:7f00:1::]/6to4-loopback-embedded',
+    'http://[3fff::1]/documentation',
+    'http://[5f00::1]/srv6-sid',
+    'http://[fc00::1]/unique-local',
+    'http://[fd00::1]/unique-local',
+    'http://[fe80::1]/link-local',
   ];
 
   blocked.forEach(url => {
@@ -137,6 +161,28 @@ describe('validateTarget — SSRF prevention', () => {
     'https://github.blog/feed/',
     'https://example.com:443/rss',
     'https://dev.to/feed',
+    'https://100.63.255.255/below-cgnat',
+    'https://100.128.0.0/above-cgnat',
+    'https://198.17.255.255/below-benchmark',
+    'https://198.20.0.0/above-benchmark',
+    // IANA marks these more-specific/service rows Globally Reachable=True.
+    'http://192.0.0.9/pcp-anycast',
+    'http://192.0.0.10/turn-anycast',
+    'http://192.31.196.1/as112',
+    'http://192.52.193.1/amt',
+    'http://192.175.48.1/as112-direct-delegation',
+    'http://[::ffff:8.8.8.8]/mapped-public-ipv4',
+    'http://[64:ff9b::808:808]/nat64-public-embedded',
+    'http://[2001:1::1]/pcp-anycast',
+    'http://[2001:1::2]/turn-anycast',
+    'http://[2001:1::3]/dns-sd-anycast',
+    'http://[2001:3::1]/amt',
+    'http://[2001:4:112::1]/as112',
+    'http://[2001:20::1]/orchidv2',
+    'http://[2001:30::1]/drone-det',
+    'http://[2002:808:808::]/6to4-public-embedded',
+    'http://[2620:4f:8000::1]/as112-direct-delegation',
+    'http://[5f01::1]/adjacent-after-srv6',
   ];
 
   allowed.forEach(url => {
@@ -144,6 +190,70 @@ describe('validateTarget — SSRF prevention', () => {
       const [u, err] = validateTarget(url);
       expect(err).toBeNull();
       expect(u).not.toBeNull();
+    });
+  });
+});
+
+describe('Worker fetch — destination guard integration', () => {
+  function rssRequest(target) {
+    return new Request('https://worker.example/rss?url=' + encodeURIComponent(target));
+  }
+
+  async function withFetchMock(impl, run) {
+    const original = globalThis.fetch;
+    const fetchMock = vi.fn(impl);
+    globalThis.fetch = fetchMock;
+    try { await run(fetchMock); } finally { globalThis.fetch = original; }
+  }
+
+  const rssUpstream = async () => new Response('<rss/>', {
+    status: 200,
+    headers: { 'content-type': 'application/rss+xml' },
+  });
+
+  it('rejects a CGNAT literal before any upstream fetch', async () => {
+    await withFetchMock(rssUpstream, async (fetchMock) => {
+      const res = await worker.fetch(rssRequest('http://100.64.0.1/feed'));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'private_host_forbidden' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('rejects a redirect whose next hop is a CGNAT literal', async () => {
+    const redirect = async () => new Response(null, {
+      status: 302,
+      headers: { location: 'http://100.64.0.1/feed' },
+    });
+    await withFetchMock(redirect, async (fetchMock) => {
+      const res = await worker.fetch(rssRequest('https://example.com/feed.xml'));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'private_host_forbidden' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('still relays a normal public RSS URL', async () => {
+    await withFetchMock(rssUpstream, async (fetchMock) => {
+      const target = 'https://example.com/feed.xml';
+      const res = await worker.fetch(rssRequest(target));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('<rss/>');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String(fetchMock.mock.calls[0][0])).toBe(target);
+    });
+  });
+
+  it('still follows a public redirect chain', async () => {
+    let calls = 0;
+    const impl = async () => ++calls === 1
+      ? new Response(null, { status: 302, headers: { location: 'https://example.com/new-feed' } })
+      : rssUpstream();
+    await withFetchMock(impl, async (fetchMock) => {
+      const res = await worker.fetch(rssRequest('https://example.com/old-feed'));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('<rss/>');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
   });
 });
@@ -475,12 +585,21 @@ describe('Worker _worker.js source invariants', () => {
     expect(src, 'a body-less response still needs the old path')
       .toContain('if (!res.body)');
   });
-  it('SSRF guard matches IPv4-mapped IPv6 in WHATWG hex-normalized form', () => {
-    // WHATWG URL normalizes [::ffff:127.0.0.1] → [::ffff:7f00:1], so match hex.
-    expect(src).toContain('::ffff:(7f|a[0-9a-f][0-9a-f]:|c0a8:|ac1[0-9a-f]:|a9fe:)');
+  it('SSRF guard uses longest-prefix IANA special-purpose tables', () => {
+    expect(src).toContain('const IPV4_SPECIAL_ROWS');
+    expect(src).toContain('const IPV6_SPECIAL_ROWS');
+    expect(src).toContain('function longestSpecialRule(value, bits, rules)');
+    expect(src).toContain("['100.64.0.0', 10, false]");
+    expect(src).toContain("['198.18.0.0', 15, false]");
+    expect(src).toContain("['2001:db8::', 32, false]");
+    expect(src).toContain("['3fff::', 20, false]");
   });
-  it('SSRF guard also blocks the bare unspecified address [::] (round 31)', () => {
-    expect(src).toContain('\\[::1?\\]');
+  it('IPv4-carrying IPv6 forms are judged by their embedded IPv4 address', () => {
+    expect(src).toContain('const V4_MAPPED_BASE');
+    expect(src).toContain('const NAT64_BASE');
+    expect(src).toContain('const SIXTO4_BASE');
+    expect(src).toContain('return ipv4GloballyReachable(value & LOW32);');
+    expect(src).toContain('return ipv4GloballyReachable((value >> 80n) & LOW32);');
   });
   it('both handleRSS and handleJSON fetch through fetchValidated, not redirect:\'follow\' (round 31)', () => {
     expect(src).toContain('async function fetchValidated(u, headers, signal, extraCheck)');
