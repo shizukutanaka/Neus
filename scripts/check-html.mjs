@@ -104,7 +104,7 @@ check('toast role=status',         /id="toast"[^>]*role="status"/.test(html));
 check('escapeHtml usage',          /const escapeHtml=/.test(html));
 check('escapeAttr usage',          /const escapeAttr=/.test(html));
 check('no innerHTML with raw input', !/\.innerHTML\s*=\s*[a-zA-Z_]+\.content\.title/.test(html));
-check('SSRF protection in worker', readFileSync('_worker.js', 'utf8').includes('PRIVATE_HOST_RE'));
+check('SSRF protection in worker', readFileSync('_worker.js', 'utf8').includes('IPV4_SPECIAL_ROWS') && readFileSync('_worker.js', 'utf8').includes('nonGlobalIPLiteral'));
 check('Conditional GET (worker 304 relay)', readFileSync('_worker.js', 'utf8').includes('if-none-match') && /status === 304/.test(readFileSync('_worker.js', 'utf8')));
 check('Conditional GET (client skip)', html.includes('If-None-Match') && /res\.status===304/.test(html));
 
