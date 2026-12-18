@@ -33,6 +33,8 @@ const validEvent = (ev) => {
   if (!Number.isFinite(ev.timestamp)) return false;
   if (ev.publishedAt !== undefined && !Number.isFinite(ev.publishedAt)) return false;
   if (ev.content.title !== undefined && typeof ev.content.title !== 'string') return false;
+  if (typeof ev.content.snippet !== 'string') return false;
+  if (ev.content.body !== undefined && typeof ev.content.body !== 'string') return false;
   if (ev.url) ev.url = safeHref(ev.url);
   return true;
 };
@@ -46,7 +48,7 @@ const validWord = (w) => {
 
 const good = () => ({
   id: 'e1', timestamp: 1_700_000_000_000,
-  content: { title: 'a title' }, source: { name: 's' }, state: {}, meta: {},
+  content: { title: 'a title', snippet: '' }, source: { name: 's' }, state: {}, meta: {},
 });
 
 describe('validEvent — a real backup still restores', () => {

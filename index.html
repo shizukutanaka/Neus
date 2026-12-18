@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-pPtTJVzhDOA58WbMazZVXIlLi2TqeNTmu+O6IVRO4eA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-H7MZtIGbtjidHHBbWbJO42ocboZNr8z8od92gIRL/o0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1209,6 +1209,13 @@ const validEvent=(ev)=>{
   // 取り込みが途中終了し後続アイテムが黙って脱落する。欠落の可否は呼び出し側契約。
   if(ev.hash!==undefined&&typeof ev.hash!=='string')return false;
   if(ev.content.title!==undefined&&typeof ev.content.title!=='string')return false;
+  // snippet は生成経路(share/feed)が常に文字列で書き、TagLearner / InterestProfile が
+  // `tokenize(ev.content.snippet)` へ直接渡す。数値1件が入ると rebuild 全体が catch へ落ち、
+  // 学習モデルが空へ倒れるため、欠落も含めて拒否する。body も Summarizer が
+  // `capUtf16Units(ev.content.body||ev.content.snippet||'',4000)` で文字列として切り詰めるので、
+  // 存在するなら型を揃える。
+  if(typeof ev.content.snippet!=='string')return false;
+  if(ev.content.body!==undefined&&typeof ev.content.body!=='string')return false;
   // source.name は sourceTier / feedLabelOf が `(name||'').split('·')` で処理する。
   // 数値や object が紛れ込むと復元した1件が層表示・空白検出を丸ごと落とすため、
   // 文字列フィールドの型違いは既存の流儀どおり拒否する。

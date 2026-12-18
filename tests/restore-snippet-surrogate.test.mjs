@@ -66,3 +66,42 @@ describe('restore snippet truncation surrogate safety', () => {
     expect(ev.content.snippet.isWellFormed()).toBe(true);
   });
 });
+
+describe('restore content text field types', () => {
+  it.each([
+    ['number', 42],
+    ['object', { text: 'crafted' }],
+    ['array', ['crafted']],
+    ['boolean', true],
+    ['null', null],
+  ])('rejects a snippet given as %s', (_label, snippet) => {
+    const ev = baseEvent();
+    ev.content.snippet = snippet;
+    expect(validEvent(ev)).toBe(false);
+  });
+
+  it('rejects an event with no snippet at all', () => {
+    const ev = baseEvent();
+    delete ev.content.snippet;
+    expect(validEvent(ev)).toBe(false);
+  });
+
+  it('accepts the empty snippet written by the share and feed ingestion paths', () => {
+    const ev = baseEvent();
+    ev.content.snippet = '';
+    expect(validEvent(ev)).toBe(true);
+  });
+
+  it('rejects a non-string optional body because Summarizer truncates it as text', () => {
+    const ev = baseEvent();
+    ev.content.body = 42;
+    expect(validEvent(ev)).toBe(false);
+  });
+
+  it('accepts a string optional body without changing it', () => {
+    const ev = baseEvent();
+    ev.content.body = 'text';
+    expect(validEvent(ev)).toBe(true);
+    expect(ev.content.body).toBe('text');
+  });
+});

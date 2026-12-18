@@ -44,7 +44,7 @@ const mutate = (base, path, value) => {
 describe('backup event shape — arrays the render path dereferences', () => {
   it('accepts a well-formed event and the legacy-tolerant minimum shape', () => {
     expect(validEvent(baseEvent())).toBe(true);
-    expect(validEvent({ id: 'old', timestamp: 1, content: {}, source: {}, state: {}, meta: {} })).toBe(true);
+    expect(validEvent({ id: 'old', timestamp: 1, content: { snippet: '' }, source: {}, state: {}, meta: {} })).toBe(true);
   });
 
   it.each([
