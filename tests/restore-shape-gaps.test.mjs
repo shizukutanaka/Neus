@@ -69,7 +69,7 @@ describe('a truthy non-string rule pattern breaks every ingest', () => {
 
   it('restore validates keyword rules before storing them', () => {
     // The fix: the same treatment events and words already get in round 65's validator.
-    expect(html).toContain('const validRule=(r)=>');
+    expect(html).toContain('const validRule=(r,actions)=>');
     expect(html, 'a rule whose pattern is not a string must be refused')
       .toContain("typeof r.pattern==='string'");
     expect(html, 'and the restore must actually run it over both lists')
@@ -84,6 +84,49 @@ describe('a truthy non-string rule pattern breaks every ingest', () => {
     expect(fn).toContain('watch');
     expect(fn).toContain('block');
     expect(fn, 'anything not shaped like a rule list is rejected whole').toContain('return false;');
+  });
+});
+
+describe('restore validates keyword rule enums before storing them', () => {
+  const { KEYWORD_RULE_ENUMS } = evaluate(extractConst('KEYWORD_RULE_ENUMS'), ['KEYWORD_RULE_ENUMS']);
+  const { validKeywordRules } = evaluate(extractFunction('validKeywordRules'), ['validKeywordRules'], { KEYWORD_RULE_ENUMS });
+  const base = { pattern: 'rust', mode: 'contains', scope: 'all', case: false };
+
+  it.each([
+    ['bogus mode', { watch: [{ ...base, mode: 'bogus', action: 'highlight' }], block: [] }],
+    ['bogus scope', { watch: [{ ...base, scope: 'bogus', action: 'highlight' }], block: [] }],
+    ['bogus watch action', { watch: [{ ...base, action: 'bogus' }], block: [] }],
+    ['block-only action on watch', { watch: [{ ...base, action: 'delete' }], block: [] }],
+    ['bogus block action', { watch: [], block: [{ ...base, action: 'bogus' }] }],
+    ['watch-only action on block', { watch: [], block: [{ ...base, action: 'star' }] }],
+  ])('rejects %s', (_name, rules) => {
+    expect(validKeywordRules(rules)).toBe(false);
+  });
+
+  it('keeps accepting rules the save UI can produce', () => {
+    expect(validKeywordRules({ watch: [{ ...base, action: 'highlight' }], block: [] })).toBe(true);
+    expect(validKeywordRules({ watch: [{ ...base, action: 'star', notify: true }], block: [] })).toBe(true);
+    expect(validKeywordRules({ watch: [], block: [{ ...base, action: 'archive' }] })).toBe(true);
+    expect(validKeywordRules({ watch: [], block: [{ ...base, action: 'delete' }] })).toBe(true);
+    expect(validKeywordRules({ watch: [{ pattern: 'rust' }], block: [] })).toBe(true);
+  });
+
+  it('shares one enum table between the save UI and restore validation', () => {
+    const saveAt = html.indexOf("$('#kw-save').addEventListener");
+    const reapplyAt = html.indexOf("$('#kw-reapply').addEventListener");
+    const save = html.slice(saveAt, reapplyAt);
+    expect(save).toContain('KEYWORD_RULE_ENUMS.modes');
+    expect(save).toContain('KEYWORD_RULE_ENUMS.scopes');
+    expect(save).toContain('KEYWORD_RULE_ENUMS.watchActions');
+    expect(save).toContain('KEYWORD_RULE_ENUMS.blockActions');
+    expect(save).not.toContain("const VALID_MODES=['contains'");
+
+    const at = html.indexOf('function validKeywordRules(');
+    const fn = html.slice(at, html.indexOf('\n}', at));
+    expect(fn).toContain('KEYWORD_RULE_ENUMS.modes');
+    expect(fn).toContain('KEYWORD_RULE_ENUMS.scopes');
+    expect(fn).toContain('KEYWORD_RULE_ENUMS.watchActions');
+    expect(fn).toContain('KEYWORD_RULE_ENUMS.blockActions');
   });
 });
 

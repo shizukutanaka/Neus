@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-H7MZtIGbtjidHHBbWbJO42ocboZNr8z8od92gIRL/o0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-DZBB/Pt+HVPibUWD2uVNkB4RCdymY/nRApfxnEeHKAg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -2113,6 +2113,12 @@ const ErrorBoundary=(()=>{
 
 // ===== KEYWORD RULES (Watch / Block) ====================================
 // Generic rule engine: mode + scope + case + action 組合せで汎用化
+const KEYWORD_RULE_ENUMS=Object.freeze({
+  modes:Object.freeze(['contains','exact','prefix','suffix','word','regex']),
+  scopes:Object.freeze(['title','snippet','summary','tags','source','all']),
+  watchActions:Object.freeze(['highlight','star','tag']),
+  blockActions:Object.freeze(['archive','delete']),
+});
 const KeywordRules=(()=>{
   let rules={watch:[],block:[]};
   async function load(){rules=(await Store.getSetting('keyword-rules'))||{watch:[],block:[]};}
@@ -5031,10 +5037,10 @@ $('#kw-save').addEventListener('click',async()=>{
     try{const parsed=JSON.parse(advText);advWatch=Array.isArray(parsed.watch)?parsed.watch:[];advBlock=Array.isArray(parsed.block)?parsed.block:[];}
     catch(err){setKwErr('Invalid JSON: '+err.message);return;}
     // バリデーション
-    const VALID_MODES=['contains','exact','prefix','suffix','word','regex'];
-    const VALID_SCOPES=['title','snippet','summary','tags','source','all'];
-    const VALID_W_ACTIONS=['highlight','star','tag'];
-    const VALID_B_ACTIONS=['archive','delete'];
+    const VALID_MODES=KEYWORD_RULE_ENUMS.modes;
+    const VALID_SCOPES=KEYWORD_RULE_ENUMS.scopes;
+    const VALID_W_ACTIONS=KEYWORD_RULE_ENUMS.watchActions;
+    const VALID_B_ACTIONS=KEYWORD_RULE_ENUMS.blockActions;
     for(const r of advWatch){
       if(!r?.pattern||typeof r.pattern!=='string'){setKwErr('watch rule: pattern required');return;}
       if(r.mode&&!VALID_MODES.includes(r.mode)){setKwErr(`invalid mode: ${r.mode}`);return;}
@@ -5160,12 +5166,16 @@ function validInterestVocabEntry(entry){
 function validKeywordRules(kr){
   if(kr===undefined||kr===null)return true;                       // 未設定は正常
   if(typeof kr!=='object'||Array.isArray(kr))return false;
-  const validRule=(r)=>r!==null&&typeof r==='object'&&!Array.isArray(r)&&typeof r.pattern==='string';
+  const validRule=(r,actions)=>r!==null&&typeof r==='object'&&!Array.isArray(r)&&typeof r.pattern==='string'
+    &&(!r.mode||KEYWORD_RULE_ENUMS.modes.includes(r.mode))
+    &&(!r.scope||KEYWORD_RULE_ENUMS.scopes.includes(r.scope))
+    &&(!r.action||actions.includes(r.action));
   for(const key of ['watch','block']){
     const list=kr[key];
     if(list===undefined)continue;
     if(!Array.isArray(list))return false;
-    if(!list.every(validRule))return false;
+    const actions=key==='watch'?KEYWORD_RULE_ENUMS.watchActions:KEYWORD_RULE_ENUMS.blockActions;
+    if(!list.every(r=>validRule(r,actions)))return false;
   }
   return true;
 }
