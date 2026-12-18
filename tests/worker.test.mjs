@@ -155,6 +155,18 @@ describe('validateTarget — SSRF prevention', () => {
     'http://224.0.0.1/multicast',
     'http://[ff02::1]/ipv6-multicast',
     'http://[fec0::1]/deprecated-site-local',
+    // An ISATAP marker must not widen a blocked prefix.
+    'http://[fe80::5efe:808:808]/isatap-in-link-local',
+    'http://[fc00::5efe:808:808]/isatap-in-ula',
+    'http://[fd00::5efe:808:808]/isatap-in-ula',
+    'http://[ff02::5efe:808:808]/isatap-in-multicast',
+    'http://[fec0::5efe:808:808]/isatap-in-site-local',
+    'http://[100::5efe:808:808]/isatap-in-discard',
+    'http://[3fff::5efe:808:808]/isatap-in-documentation',
+    'http://[5f00::5efe:808:808]/isatap-in-srv6',
+    'http://[2001:db8::5efe:808:808]/isatap-in-documentation',
+    'http://[2001:2::5efe:808:808]/isatap-in-benchmarking',
+    'http://[64:ff9b:1::5efe:808:808]/isatap-in-local-nat64',
   ];
 
   blocked.forEach(url => {

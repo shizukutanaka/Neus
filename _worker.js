@@ -166,13 +166,16 @@ function ipv6GloballyReachable(value) {
   // the embedded IPv4 address rather than the spelling used to carry it.
   if (inPrefix(value, V4_MAPPED_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
   if (inPrefix(value, V4_TRANSLATED_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
-  // ISATAP carries the IPv4 destination after the 0000:5efe marker.
-  if (((value >> 32n) & LOW32) === 0x5efen) return ipv4GloballyReachable(value & LOW32);
   if (inPrefix(value, NAT64_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
   if (inPrefix(value, SIXTO4_BASE, 128, 16)) return ipv4GloballyReachable((value >> 80n) & LOW32);
   if (inPrefix(value, 0n, 128, 96)) return ipv4GloballyReachable(value & LOW32);
   const rule = longestSpecialRule(value, 128, IPV6_SPECIAL);
-  return rule ? rule.global === true : true;
+  if (rule && rule.global !== true) return false;
+  // The ISATAP marker (0000:5efe) can appear under any prefix, so it is
+  // checked only after the registry table: it can narrow a globally
+  // reachable address to its embedded IPv4, never widen a blocked one.
+  if (((value >> 32n) & LOW32) === 0x5efen) return ipv4GloballyReachable(value & LOW32);
+  return true;
 }
 
 function nonGlobalIPLiteral(hostname) {
