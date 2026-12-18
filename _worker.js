@@ -130,8 +130,17 @@ const IPV6_SPECIAL = IPV6_SPECIAL_ROWS.map(([text, prefix, global]) => ({
 }));
 const LOW32 = 0xffffffffn;
 const V4_MAPPED_BASE = parseIPv6Literal('[::ffff:0:0]');
+const V4_TRANSLATED_BASE = parseIPv6Literal('[::ffff:0:0:0]');
 const NAT64_BASE = parseIPv6Literal('[64:ff9b::]');
 const SIXTO4_BASE = parseIPv6Literal('[2002::]');
+
+// Not in the special-purpose registries above, but not globally reachable
+// destinations either: multicast lives in its own registry, and fec0::/10
+// (site-local) was deprecated and removed from the registry. The contract of
+// this guard is "globally reachable only", so they are non-global here.
+IPV4_SPECIAL.push({ base: parseIPv4Literal('224.0.0.0'), prefix: 4, global: false });
+IPV6_SPECIAL.push({ base: parseIPv6Literal('[ff00::]'), prefix: 8, global: false });
+IPV6_SPECIAL.push({ base: parseIPv6Literal('[fec0::]'), prefix: 10, global: false });
 
 function inPrefix(value, base, bits, prefix) {
   const shift = BigInt(bits - prefix);
@@ -156,6 +165,9 @@ function ipv6GloballyReachable(value) {
   // IPv4-mapped and related transition forms denote an IPv4 destination; judge
   // the embedded IPv4 address rather than the spelling used to carry it.
   if (inPrefix(value, V4_MAPPED_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
+  if (inPrefix(value, V4_TRANSLATED_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
+  // ISATAP carries the IPv4 destination after the 0000:5efe marker.
+  if (((value >> 32n) & LOW32) === 0x5efen) return ipv4GloballyReachable(value & LOW32);
   if (inPrefix(value, NAT64_BASE, 128, 96)) return ipv4GloballyReachable(value & LOW32);
   if (inPrefix(value, SIXTO4_BASE, 128, 16)) return ipv4GloballyReachable((value >> 80n) & LOW32);
   if (inPrefix(value, 0n, 128, 96)) return ipv4GloballyReachable(value & LOW32);
@@ -168,6 +180,9 @@ function nonGlobalIPLiteral(hostname) {
   if (v4 !== null) return !ipv4GloballyReachable(v4);
   const v6 = parseIPv6Literal(hostname);
   if (v6 !== null) return !ipv6GloballyReachable(v6);
+  // A bracketed host that does not parse as an IPv6 literal is not a domain
+  // name; fail closed rather than letting an unparseable literal through.
+  if (hostname.startsWith('[')) return true;
   return false;
 }
 

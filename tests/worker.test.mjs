@@ -146,6 +146,15 @@ describe('validateTarget — SSRF prevention', () => {
     'http://[fc00::1]/unique-local',
     'http://[fd00::1]/unique-local',
     'http://[fe80::1]/link-local',
+    // IPv4-translated and ISATAP forms carry an IPv4 destination too.
+    'http://[::ffff:0:7f00:1]/ipv4-translated-loopback',
+    'http://[::ffff:0:a00:1]/ipv4-translated-private',
+    'http://[::5efe:7f00:1]/isatap-loopback',
+    'http://[fe80::5efe:a00:1]/isatap-private',
+    // Multicast and deprecated site-local are not globally reachable.
+    'http://224.0.0.1/multicast',
+    'http://[ff02::1]/ipv6-multicast',
+    'http://[fec0::1]/deprecated-site-local',
   ];
 
   blocked.forEach(url => {
@@ -172,6 +181,8 @@ describe('validateTarget — SSRF prevention', () => {
     'http://192.52.193.1/amt',
     'http://192.175.48.1/as112-direct-delegation',
     'http://[::ffff:8.8.8.8]/mapped-public-ipv4',
+    'http://[::ffff:0:808:808]/ipv4-translated-public-embedded',
+    'http://[::5efe:808:808]/isatap-public-embedded',
     'http://[64:ff9b::808:808]/nat64-public-embedded',
     'http://[2001:1::1]/pcp-anycast',
     'http://[2001:1::2]/turn-anycast',
