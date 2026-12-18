@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-DZBB/Pt+HVPibUWD2uVNkB4RCdymY/nRApfxnEeHKAg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-Otz65uGRXSrD+AJxgYQJcIjhF4z4R5MLtxt1P/Qh7vI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1215,6 +1215,10 @@ const validEvent=(ev)=>{
   // `capUtf16Units(ev.content.body||ev.content.snippet||'',4000)` で文字列として切り詰めるので、
   // 存在するなら型を揃える。
   if(typeof ev.content.snippet!=='string')return false;
+  // summary は optional なので、型違いだけでイベント全体を落とす必要はない。
+  // 一方で真値の数値/object は要約済み扱い(再生成を止め digest score を上げ、
+  // 表示/FTS/export へ文字列以外を流す)ため、生成時と同じ未定義へ戻す。
+  if(ev.content.summary!==undefined&&typeof ev.content.summary!=='string')ev.content.summary=undefined;
   if(ev.content.body!==undefined&&typeof ev.content.body!=='string')return false;
   // source.name は sourceTier / feedLabelOf が `(name||'').split('·')` で処理する。
   // 数値や object が紛れ込むと復元した1件が層表示・空白検出を丸ごと落とすため、
