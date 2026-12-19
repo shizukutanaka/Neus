@@ -53,9 +53,28 @@ describe('Qiita parse — malformed items are skipped, the rest survive', () => 
     }
   });
 
-  it('does not throw on primitive elements (tolerated before, still tolerated)', () => {
+  it('skips primitive elements instead of turning them into phantom untitled items', () => {
     expect(() => parseArr([42, 'hello', good()])).not.toThrow();
-    expect(parseArr([42, 'hello', good()]).at(-1).title).toBe('Rust入門');
+    const out = parseArr([42, 'hello', good()]);
+    expect(out).toHaveLength(1);
+    expect(out[0].title).toBe('Rust入門');
+  });
+
+  it.each([
+    ['a number title', { title: 42 }],
+    ['an object title', { title: { text: 'crafted' } }],
+    ['a missing title', { title: undefined }],
+    ['a number url', { url: 42 }],
+    ['an object url', { url: { href: 'https://evil.test/' } }],
+    ['a missing url', { url: undefined }],
+  ])('skips an item with %s rather than coercing it into an event', (_label, over) => {
+    const out = parseArr([good(over), good({ title: 'Kept' })]);
+    expect(out.map(r => r.title)).toEqual(['Kept']);
+  });
+
+  it('drops a non-string author id instead of writing type-confused text downstream', () => {
+    const [r] = parseArr([good({ user: { id: 42 } })]);
+    expect(r.author).toBe('');
   });
 });
 

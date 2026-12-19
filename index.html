@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-Otz65uGRXSrD+AJxgYQJcIjhF4z4R5MLtxt1P/Qh7vI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-gg6RuGl/iXah9lViJqCoX6Ba3JgRpF/1PHg4AC14ExQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -1199,6 +1199,20 @@ function fileTooLargeMessage(kind,size){
   return currentLang==='ja'?`${ja}が大きすぎます(${actual}、上限${formatByteSize(maxBytes)})`:`${en} is too large (${actual}, limit ${formatByteSize(maxBytes)})`;
 }
 
+// JSON.parse can validly produce null for a byte-valid backup file. Reading dump.app
+// before this envelope check would throw and bypass the user-visible rejection path.
+const validBackupEnvelope=(dump)=>isObj(dump)&&dump.app==='neus'&&Array.isArray(dump.events);
+
+// Backup collection containers are part of the shape contract, not optional free-form
+// values. `null` or a primitive used to slip past the element validators and then be
+// read as an empty collection, silently discarding those records during restore.
+const validBackupContainers=(dump)=>{
+  if(dump.sources!==undefined&&!Array.isArray(dump.sources))return false;
+  if(dump.words!==undefined&&!Array.isArray(dump.words))return false;
+  if(dump.settings!==undefined&&(!isObj(dump.settings)))return false;
+  return true;
+};
+
 const validEvent=(ev)=>{
   if(!isObj(ev)||typeof ev.id!=='string'||!ev.id)return false;
   if(!isObj(ev.content)||!isObj(ev.source)||!isObj(ev.state)||!isObj(ev.meta))return false;
@@ -1228,6 +1242,27 @@ const validEvent=(ev)=>{
   if(ev.meta.keywordMatched!==undefined){
     const km=ev.meta.keywordMatched;
     if(!isObj(km)||!optStrArray(km.watch)||!optStrArray(km.block))return false;
+  }
+  // safeHref deliberately rewrites unsafe string schemes to '#'; it must not also
+  // erase type confusion. A numeric/object URL would otherwise become the valid-looking
+  // placeholder '#', silently retargeting the restored record.
+  if(ev.url!==undefined&&typeof ev.url!=='string')return false;
+  if(ev.source.url!==undefined&&typeof ev.source.url!=='string')return false;
+  if(ev.meta.score===undefined)ev.meta.score=50;
+  if(typeof ev.meta.score!=='number'||!Number.isFinite(ev.meta.score)||ev.meta.score<0||ev.meta.score>100)return false;
+  if(ev.user===undefined||ev.user===null)ev.user={};
+  if(!isObj(ev.user))return false;
+  if(ev.user.note!==undefined&&typeof ev.user.note!=='string')return false;
+  if(ev.user.quote!==undefined&&typeof ev.user.quote!=='string')return false;
+  // state flags are indexed and interpreted as booleans everywhere. A JSON string
+  // "false" is truthy, so it silently moves the event out of INBOX. Missing flags
+  // from pre-LATER/pre-export backups already mean false by the same truthiness
+  // contract, so absence remains valid; only a present wrong type is rejected.
+  for(const k of ['read','starred','archived','later','exported']){
+    if(ev.state[k]!==undefined&&typeof ev.state[k]!=='boolean')return false;
+  }
+  for(const k of ['readAt','archivedAt','laterAt','exportedAt']){
+    if(ev.state[k]!==undefined&&!Number.isFinite(ev.state[k]))return false;
   }
   // 取り込み境界の文字数上限は、入る経路が変わっても同じでなければならない。
   // title は全ての生成経路で capTitle(CONFIG.titleMaxChars) を通り、snippet はパーサが
@@ -2558,7 +2593,7 @@ const WORD_FEEDS={
     // the WHOLE page, so a single bad item in a 30-item response silently zeroed the feed on
     // every collect. Convert each item under its own try/catch and skip it on error: the same
     // "skip malformed item, keep the rest" rule as RSSPoller.parseFeed.
-    parse:(text)=>{const d=JSON.parse(text);return Array.isArray(d)?d.flatMap(it=>{try{return[{title:capTitle(it.title)||'(untitled)',link:it.url,summary:capUtf16Units(RSSPoller.decodeEntities((it.rendered_body||it.body||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim(),500),publishedAt:sanePublishedAt(Date.parse(it.created_at)),author:it.user?.id||'',tags:(it.tags||[]).map(t=>t&&t.name).filter(Boolean),score:engagementScore(it.likes_count)}];}catch{return[];}}):[];}},
+    parse:(text)=>{const d=JSON.parse(text);return Array.isArray(d)?d.flatMap(it=>{try{if(!it||typeof it!=='object'||typeof it.title!=='string'||typeof it.url!=='string')return[];return[{title:capTitle(it.title)||'(untitled)',link:it.url,summary:capUtf16Units(RSSPoller.decodeEntities((it.rendered_body||it.body||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim(),500),publishedAt:sanePublishedAt(Date.parse(it.created_at)),author:typeof it.user?.id==='string'?it.user.id:'',tags:(it.tags||[]).map(t=>t&&t.name).filter(Boolean),score:engagementScore(it.likes_count)}];}catch{return[];}}):[];}},
   // Zenn は公式検索 API が無いためトピックの Atom フィードを使う。トピックは連結した小英数字
   // (+日本語)のみ(例 "Next.js"->"nextjs")。一致トピックが無ければ 404 が誠実に表示される。
   // topicStyle:true = トピックフィード設計(一致トピックが無ければ 404、取得失敗ではなく
@@ -2592,8 +2627,11 @@ const WordCollector=(()=>{
       const res=await fetch(url);
       if(!res.ok)return null;
       const j=await res.json();
-      if(!j||!j.extract||j.type==='disambiguation')return null;
-      return{title:j.title||term,extract:j.extract,url:j.content_urls?.desktop?.page||'',thumbnail:j.thumbnail?.source||''};
+      if(!j||typeof j.extract!=='string'||!j.extract||j.type==='disambiguation')return null;
+      const title=typeof j.title==='string'&&j.title?j.title:term;
+      const page=typeof j.content_urls?.desktop?.page==='string'?j.content_urls.desktop.page:'';
+      const thumbnail=typeof j.thumbnail?.source==='string'?j.thumbnail.source:'';
+      return{title,extract:j.extract,url:page,thumbnail};
     }catch{return null;}
   }
   // 端末言語のWikipediaに記事が無ければ英語版へフォールバックする
@@ -3127,6 +3165,10 @@ function wordFromImport(dump){
   if(typeof w.term!=='string')return null;
   const term=w.term.trim();
   if(!term)return null;
+  // Collection switches are fail-closed at this boundary: a malformed boolean in a
+  // foreign dossier must surface as an invalid file, not fall open into network egress.
+  if(w.enabled!==undefined&&typeof w.enabled!=='boolean')return null;
+  if(isObj(w.sources)&&Object.values(w.sources).some(v=>v!==undefined&&typeof v!=='boolean'))return null;
   const now=Date.now();
   const strOr=(v,dflt)=>typeof v==='string'?v:dflt;
   const numOr=(v,dflt)=>Number.isFinite(v)?v:dflt;
@@ -3137,15 +3179,19 @@ function wordFromImport(dump){
     // 復元側 validWord と同じく safeHref で無害化する。
     if(typeof wiki.title!=='string')delete wiki.title;
     if(typeof wiki.extract!=='string')delete wiki.extract;
+    if(wiki.fetchedAt!==undefined&&!Number.isFinite(wiki.fetchedAt))delete wiki.fetchedAt;
     if(wiki.url)wiki.url=safeHref(wiki.url);
     if(wiki.thumbnail)wiki.thumbnail=safeHref(wiki.thumbnail);
   }
+  const sourceOverrides=isObj(w.sources)
+    ?Object.fromEntries(Object.entries(w.sources).filter(([,v])=>typeof v==='boolean'))
+    :{};
   return{
     id:uuid(),term,normalized:normalizeTerm(term),lang:strOr(w.lang,'en'),
     note:strOr(w.note,''),questionHistory:Array.isArray(w.questionHistory)?w.questionHistory.filter(q=>isObj(q)&&typeof q.text==='string'&&optNum(q.at)):[],
-    priorBelief:w.priorBelief||'curious',
-    sources:isObj(w.sources)?{...defaultSources(),...w.sources}:defaultSources(),
-    enabled:w.enabled!==false,
+    priorBelief:strOr(w.priorBelief,'curious'),
+    sources:{...defaultSources(),...sourceOverrides},
+    enabled:typeof w.enabled==='boolean'?w.enabled:true,
     verdict:{status:isObj(w.verdict)?strOr(w.verdict.status,'open'):'open',note:isObj(w.verdict)?strOr(w.verdict.note,''):''},verdictAt:numOr(w.verdictAt,null),
     verdictHistory:Array.isArray(w.verdictHistory)?w.verdictHistory.filter(v=>isObj(v)&&typeof v.status==='string'&&(v.note===undefined||typeof v.note==='string')&&optNum(v.at)):[],falsifier:typeof w.falsifier==='string'?w.falsifier:'',
     questions:Array.isArray(w.questions)?w.questions.filter(q=>isObj(q)&&typeof q.id==='string'&&typeof q.text==='string'&&optNum(q.createdAt)&&optNum(q.resolvedAt)):[],
@@ -5237,7 +5283,8 @@ $('#restore-file').addEventListener('change',async(e)=>{
   let dump;
   try{dump=JSON.parse(await readFileTextCapped(file,CONFIG.backupRestoreMaxBytes));}
   catch(err){if(err?.code==='file-too-large')toast(fileTooLargeMessage('backup',file.size),'err');else toast(currentLang==='ja'?'不正なJSONです':'invalid JSON','err');return;}
-  if(dump.app!=='neus'||!Array.isArray(dump.events)){toast(currentLang==='ja'?'Neusのバックアップファイルではありません':'not a Neus backup','err');return;}
+  if(!validBackupEnvelope(dump)){toast(currentLang==='ja'?'Neusのバックアップファイルではありません':'not a Neus backup','err');return;}
+  if(!validBackupContainers(dump)){toast(currentLang==='ja'?'バックアップのデータ容器が不正です':'backup has malformed data containers','err');return;}
   // 退避前に全レコードの形を検証する。検証を後回しにすると既存データを消した後で
   // 不正なレコードに当たり、両方を失う(復元はロールバック不能)。
   // 型まで検証する。`!ev.content` のような truthy 判定だけでは、文字列や配列が
@@ -5253,13 +5300,35 @@ $('#restore-file').addEventListener('change',async(e)=>{
     if(w.createdAt!==undefined&&!Number.isFinite(w.createdAt))return false;
     if(w.wiki!=null&&!isObj(w.wiki))return false;
     if(w.lastErrors!=null&&!isObj(w.lastErrors))return false;
-    if(w.sources!==undefined&&!isObj(w.sources))return false;
+    if(w.sources!==undefined){
+      if(!isObj(w.sources))return false;
+      // Collection toggles are booleans. A hand-edited JSON string "false" is truthy
+      // and would silently re-enable network collection for that source.
+      for(const v of Object.values(w.sources))if(v!==undefined&&typeof v!=='boolean')return false;
+    }
+    if(w.enabled!==undefined&&typeof w.enabled!=='boolean')return false;
+    if(w.lang!==undefined&&typeof w.lang!=='string')return false;
+    if(w.priorBelief!==undefined&&typeof w.priorBelief!=='string')return false;
+    if(w.verdict!==undefined){
+      if(!isObj(w.verdict))return false;
+      if(w.verdict.status!==undefined&&typeof w.verdict.status!=='string')return false;
+      if(w.verdict.note!==undefined&&typeof w.verdict.note!=='string')return false;
+    }
+    if(!optNum(w.reviewedAt)||!optNum(w.lastCollectedAt)||!optNum(w.lastFetched)||!optNum(w.verdictAt))return false;
     if(w.note!==undefined&&typeof w.note!=='string')return false;
     if(w.falsifier!==undefined&&typeof w.falsifier!=='string')return false;
     if(w.questions!==undefined&&!(Array.isArray(w.questions)&&w.questions.every(q=>isObj(q)&&typeof q.id==='string'&&typeof q.text==='string'&&optNum(q.createdAt)&&optNum(q.resolvedAt))))return false;
     if(w.questionHistory!==undefined&&!(Array.isArray(w.questionHistory)&&w.questionHistory.every(q=>isObj(q)&&typeof q.text==='string'&&optNum(q.at))))return false;
     if(w.verdictHistory!==undefined&&!(Array.isArray(w.verdictHistory)&&w.verdictHistory.every(v=>isObj(v)&&typeof v.status==='string'&&(v.note===undefined||typeof v.note==='string')&&optNum(v.at))))return false;
-    if(w.wiki){if(w.wiki.url)w.wiki.url=safeHref(w.wiki.url);if(w.wiki.thumbnail)w.wiki.thumbnail=safeHref(w.wiki.thumbnail);}
+    if(w.wiki){
+      if(w.wiki.title!==undefined&&typeof w.wiki.title!=='string')return false;
+      if(w.wiki.extract!==undefined&&typeof w.wiki.extract!=='string')return false;
+      if(w.wiki.url!==undefined&&typeof w.wiki.url!=='string')return false;
+      if(w.wiki.thumbnail!==undefined&&typeof w.wiki.thumbnail!=='string')return false;
+      if(w.wiki.fetchedAt!==undefined&&!Number.isFinite(w.wiki.fetchedAt))return false;
+      if(w.wiki.url)w.wiki.url=safeHref(w.wiki.url);
+      if(w.wiki.thumbnail)w.wiki.thumbnail=safeHref(w.wiki.thumbnail);
+    }
     return true;
   };
   // sources だけ検証が無かった。`keyPath:'id'` の store へ id の無いレコードを `put` すると

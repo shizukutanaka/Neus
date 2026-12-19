@@ -55,6 +55,7 @@ describe('safeHref wiring (index.html)', () => {
     expect(html).toContain('if(ev.url)ev.url=safeHref(ev.url);');
   });
   it('sanitizes wiki URLs and thumbnails in JSON import', () => {
-    expect(html).toContain('if(w.wiki){if(w.wiki.url)w.wiki.url=safeHref(w.wiki.url);if(w.wiki.thumbnail)w.wiki.thumbnail=safeHref(w.wiki.thumbnail);}');
+    expect(html).toContain('if(w.wiki.url)w.wiki.url=safeHref(w.wiki.url);');
+    expect(html).toContain('if(w.wiki.thumbnail)w.wiki.thumbnail=safeHref(w.wiki.thumbnail);');
   });
 });

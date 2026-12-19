@@ -28,6 +28,8 @@ function wordFromImport(dump) {
   if (typeof w.term !== 'string') return null;
   const term = w.term.trim();
   if (!term) return null;
+  if (w.enabled !== undefined && typeof w.enabled !== 'boolean') return null;
+  if (isObj(w.sources) && Object.values(w.sources).some(v => v !== undefined && typeof v !== 'boolean')) return null;
   const now = Date.now();
   const strOr = (v, dflt) => typeof v === 'string' ? v : dflt;
   const numOr = (v, dflt) => Number.isFinite(v) ? v : dflt;
@@ -35,15 +37,19 @@ function wordFromImport(dump) {
   if (wiki) {
     if (typeof wiki.title !== 'string') delete wiki.title;
     if (typeof wiki.extract !== 'string') delete wiki.extract;
+    if (wiki.fetchedAt !== undefined && !Number.isFinite(wiki.fetchedAt)) delete wiki.fetchedAt;
     if (wiki.url) wiki.url = safeHref(wiki.url);
     if (wiki.thumbnail) wiki.thumbnail = safeHref(wiki.thumbnail);
   }
+  const sourceOverrides = isObj(w.sources)
+    ? Object.fromEntries(Object.entries(w.sources).filter(([, v]) => typeof v === 'boolean'))
+    : {};
   return {
     id: uuid(), term, normalized: normalizeTerm(term), lang: strOr(w.lang, 'en'),
     note: strOr(w.note, ''), questionHistory: Array.isArray(w.questionHistory) ? w.questionHistory.filter(q => isObj(q) && typeof q.text === 'string' && optNum(q.at)) : [],
-    priorBelief: w.priorBelief || 'curious',
-    sources: isObj(w.sources) ? { ...defaultSources(), ...w.sources } : defaultSources(),
-    enabled: w.enabled !== false,
+    priorBelief: strOr(w.priorBelief, 'curious'),
+    sources: { ...defaultSources(), ...sourceOverrides },
+    enabled: typeof w.enabled === 'boolean' ? w.enabled : true,
     verdict: { status: isObj(w.verdict) ? strOr(w.verdict.status, 'open') : 'open', note: isObj(w.verdict) ? strOr(w.verdict.note, '') : '' }, verdictAt: numOr(w.verdictAt, null),
     verdictHistory: Array.isArray(w.verdictHistory) ? w.verdictHistory.filter(v => isObj(v) && typeof v.status === 'string' && (v.note === undefined || typeof v.note === 'string') && optNum(v.at)) : [], falsifier: typeof w.falsifier === 'string' ? w.falsifier : '',
     questions: Array.isArray(w.questions) ? w.questions.filter(q => isObj(q) && typeof q.id === 'string' && typeof q.text === 'string' && optNum(q.createdAt) && optNum(q.resolvedAt)) : [],
@@ -240,6 +246,23 @@ describe('wordFromImport — malformed field guards (P-13)', () => {
     expect(w.sources).toEqual(defaultSources());
     expect(w.lastErrors).toBeNull();
     expect(w.lang).toBe('en');
+  });
+  it('rejects non-boolean source toggles and enabled flags instead of failing open', () => {
+    expect(wordFromImport(dossier({ term: 'x', enabled: 'false' }))).toBeNull();
+    expect(wordFromImport(dossier({ term: 'x', sources: { wikipedia: 'false' } }))).toBeNull();
+    expect(wordFromImport(dossier({ term: 'x', sources: { hatena: 1 } }))).toBeNull();
+    const w = wordFromImport(dossier({ term: 'x', enabled: false, sources: { qiita: true, github: false } }));
+    expect(w.enabled).toBe(false);
+    expect(w.sources.qiita).toBe(true);
+    expect(w.sources.github).toBe(false);
+  });
+  it('coerces a non-string priorBelief and drops a non-finite wiki.fetchedAt', () => {
+    const w = wordFromImport(dossier({
+      term: 'x', priorBelief: { kind: 'certain' },
+      wiki: { title: 'x', extract: 'def', fetchedAt: 'yesterday' },
+    }));
+    expect(w.priorBelief).toBe('curious');
+    expect(w.wiki.fetchedAt).toBeUndefined();
   });
   it('round-trips a complete well-formed schema-2 word without losing inquiry state', () => {
     const stored = {
