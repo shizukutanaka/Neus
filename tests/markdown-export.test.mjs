@@ -28,12 +28,12 @@ const yamlScalar = (s) => '"' + String(s ?? '')
 function frontmatter(ev) {
   const tags = [...(ev.meta.userTags || []), ...(ev.meta.autoTags || [])];
   return ['---',
-    `neus_id: ${ev.id}`,
+    `neus_id: ${yamlScalar(ev.id)}`,
     `source: ${yamlScalar(ev.source.name)}`,
     `source_url: ${yamlScalar(ev.source.url || '')}`,
     `tags: [${tags.map(yamlScalar).join(', ')}]`,
     `score: ${ev.meta.score}`,
-    `hash: ${ev.hash}`,
+    `hash: ${yamlScalar(String(ev.hash))}`,
     '---'].join('\n');
 }
 const baseEv = (over = {}) => ({ id: 'id1', hash: 'h1', source: { name: 'Tech', url: 'https://e.com' }, meta: { score: 50, userTags: [], autoTags: [] }, ...over });

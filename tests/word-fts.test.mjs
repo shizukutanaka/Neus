@@ -141,7 +141,7 @@ describe('word result card accessibility (index.html)', () => {
   });
   it('shows verdict badge and item count in the word search result card', () => {
     expect(html).toContain('const vd=VERDICT_DEFS.find(d=>d.key===verdictOf(w))||VERDICT_DEFS[0]');
-    expect(html).toContain('class="word-verdict v-${verdictOf(w)}"');
+    expect(html).toContain('class="word-verdict v-${escapeAttr(verdictOf(w))}"');
     expect(html).toContain('w.lastFetched?');
   });
 });

@@ -95,7 +95,7 @@ function toDossier(word, events, others = []) {
   const showErrors = !!word.lastCollectedAt && gaps.errored.length > 0;
   const related = relatedWords(events, others);
   const wikiCanonTitle = word.wiki?.title && word.wiki.title.trim().toLowerCase() !== word.term.trim().toLowerCase() ? word.wiki.title : null;
-  const fm = ['---', `term: ${ys(word.term)}`, `lang: ${word.lang || 'en'}`, wikiCanonTitle ? `wiki_title: ${ys(wikiCanonTitle)}` : null, word.note ? `intent: ${ys(word.note)}` : null, `generated_at: ${isoDate(0)}`, `items: ${events.length}`, `unreviewed: ${fresh.length}`, `sources: ${srcList}`, showGaps ? `silent: ${gaps.silent.join(', ')}` : null, showErrors ? `failed: ${gaps.errored.map(e => e.label).join(', ')}` : null, related.length ? `related: ${related.map(r => r.normalized).join(', ')}` : null, word.lastCollectedAt ? `last_collected: ${isoDate(word.lastCollectedAt)}` : null, '---'].filter(Boolean).join('\n');
+  const fm = ['---', `term: ${ys(word.term)}`, `lang: ${ys(word.lang || 'en')}`, wikiCanonTitle ? `wiki_title: ${ys(wikiCanonTitle)}` : null, word.note ? `intent: ${ys(word.note)}` : null, `generated_at: ${isoDate(0)}`, `items: ${events.length}`, `unreviewed: ${fresh.length}`, `sources: ${ys(srcList)}`, showGaps ? `silent: ${ys(gaps.silent.join(', '))}` : null, showErrors ? `failed: ${ys(gaps.errored.map(e => e.label).join(', '))}` : null, related.length ? `related: ${ys(related.map(r => r.normalized).join(', '))}` : null, word.lastCollectedAt ? `last_collected: ${isoDate(word.lastCollectedAt)}` : null, '---'].filter(Boolean).join('\n');
   const parts = [fm, '', `# ${word.term}`, ''];
   if (word.note) parts.push(`> ${word.note}`, '');
   if (word.wiki?.extract) {
@@ -156,7 +156,7 @@ describe('WordExporter.toDossier', () => {
 
   it('emits YAML frontmatter with term/lang/item count', () => {
     const md = toDossier(word, events);
-    expect(md.startsWith('---\nterm: "WebGPU"\nlang: en')).toBe(true);
+    expect(md.startsWith('---\nterm: "WebGPU"\nlang: "en"')).toBe(true);
     expect(md).toContain('items: 2');
   });
 
@@ -221,7 +221,7 @@ describe('WordExporter.toDossier', () => {
     // not be mixed in the same YAML document. sources: uses labels, matching silent: and failed:.
     const w = { ...word, sources: { wikipedia: true, news: true, arxiv: true, reddit: false } };
     const md = toDossier(w, events);
-    expect(md).toContain('sources: Wikipedia, Google News, arXiv');
+    expect(md).toContain('sources: "Wikipedia, Google News, arXiv"');
     expect(md).not.toContain('sources: wikipedia, news, arxiv');
   });
 
@@ -423,7 +423,7 @@ describe('WordExporter.toDossier — signal gaps', () => {
   it('records silent sources in frontmatter and a 空白 section after collection', () => {
     const word = { term: 'WebGPU', lang: 'en', normalized: 'webgpu', reviewedAt: 0, lastCollectedAt: 1000, sources: { news: true, arxiv: true, reddit: true } };
     const md = toDossier(word, events);
-    expect(md).toContain('silent: Reddit, arXiv');
+    expect(md).toContain('silent: "Reddit, arXiv"');
     expect(md).toContain('## 空白');
     expect(md).toContain('有効だが0件: Reddit, arXiv');
   });
@@ -450,7 +450,7 @@ describe('WordExporter.toDossier — related words', () => {
 
   it('records related words in frontmatter and a 関連 section', () => {
     const md = toDossier(word, events, others);
-    expect(md).toContain('related: webgl, wgpu');
+    expect(md).toContain('related: "webgl, wgpu"');
     expect(md).toContain('## 関連');
     expect(md).toContain('- WebGL (1)');
     expect(md).toContain('- wgpu (1)');
@@ -473,7 +473,7 @@ describe('toDossier — 死角 (fetch failures as blind spots)', () => {
   it('adds a failed: line to frontmatter when a source errored', () => {
     const w = { ...baseWord, lastErrors: { 'Google News': 'http_503' } };
     const md = toDossier(w, []);
-    expect(md).toContain('failed: Google News');
+    expect(md).toContain('failed: "Google News"');
   });
 
   it('renders ## 死角 section with error codes', () => {

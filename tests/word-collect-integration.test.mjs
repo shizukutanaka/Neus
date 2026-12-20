@@ -52,8 +52,9 @@ function normalize(raw, source){
 
 // Mirrors WordExporter.toDossier
 const isoDate=(ms)=>new Date(ms).toISOString();
+const ys=(x)=>'"'+String(x??'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n')+'"';
 function toDossier(word, events){
-  const fm=['---',`term: ${word.term}`,`lang: ${word.lang||'en'}`,`generated_at: ${isoDate(0)}`,`items: ${events.length}`,'---'].join('\n');
+  const fm=['---',`term: ${ys(word.term)}`,`lang: ${ys(word.lang||'en')}`,`generated_at: ${isoDate(0)}`,`items: ${events.length}`,'---'].join('\n');
   const parts=[fm,'',`# ${word.term}`,''];
   if(word.wiki?.extract){ parts.push('## 定義','',word.wiki.extract,''); if(word.wiki.url)parts.push(`[Wikipedia](${word.wiki.url})`,''); }
   parts.push(`## 収集アイテム (${events.length})`,'');

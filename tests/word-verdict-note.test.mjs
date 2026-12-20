@@ -68,7 +68,7 @@ describe('verdict-note wiring (index.html)', () => {
     expect(html).toContain('data-wact="editverd"');
   });
   it('renders a hidden inline rationale editor row', () => {
-    expect(html).toContain('data-vnedit="${w.id}"');
+    expect(html).toContain('data-vnedit="${escapeAttr(w.id)}"');
     expect(html).toContain('data-vninput=');
     expect(html).toContain('data-wact="savevn"');
   });

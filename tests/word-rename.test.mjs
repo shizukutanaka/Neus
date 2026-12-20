@@ -72,7 +72,7 @@ describe('rename wiring (index.html)', () => {
   });
   it('renders a RENAME button and inline rename row in the modal word list', () => {
     expect(html).toContain('data-wmact="rename"');
-    expect(html).toContain('data-wrename="${w.id}"');
+    expect(html).toContain('data-wrename="${escapeAttr(w.id)}"');
     expect(html).toContain('data-wrinput="${escapeAttr(w.id)}"');
   });
   it('saverename re-tags collected events when the normalized form changes', () => {
