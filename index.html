@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-gg6RuGl/iXah9lViJqCoX6Ba3JgRpF/1PHg4AC14ExQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-Jwczn7++6LwZQ2tkrRo4rJSpSLfnwNipUf0Gk2mzlEo='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -3107,7 +3107,7 @@ const MarkdownExporter={
   toMarkdown(ev){
     const tags=[...(ev.meta.userTags||[]),...(ev.meta.autoTags||[])];
     const vaultLinks=(ev.links||[]).filter(l=>l.startsWith('vault:')).map(l=>l.slice(6));
-    const fm=['---',`neus_id: ${ev.id}`,`source: ${yamlScalar(ev.source.name)}`,`source_url: ${yamlScalar(ev.source.url||'')}`,ev.publishedAt?`published_at: ${isoDate(ev.publishedAt)}`:null,`ingested_at: ${isoDate(ev.timestamp)}`,`tags: [${tags.map(yamlScalar).join(', ')}]`,`score: ${ev.meta.score}`,`hash: ${ev.hash}`,'---'].filter(Boolean).join('\n');
+    const fm=['---',`neus_id: ${yamlScalar(ev.id)}`,`source: ${yamlScalar(ev.source.name)}`,`source_url: ${yamlScalar(ev.source.url||'')}`,ev.publishedAt?`published_at: ${isoDate(ev.publishedAt)}`:null,`ingested_at: ${isoDate(ev.timestamp)}`,`tags: [${tags.map(yamlScalar).join(', ')}]`,`score: ${ev.meta.score}`,`hash: ${yamlScalar(String(ev.hash))}`,'---'].filter(Boolean).join('\n');
     if(typeof this.template==='string'&&this.template.trim()){
       const values={title:ev.content.title||'',url:ev.url?safeHref(ev.url):'',link:ev.url?mdLink('原文を開く',ev.url):'',source:ev.source.name||'',date:isoDate(ev.publishedAt||ev.timestamp),tags:tags.map(t=>`#${t}`).join(' '),summary:ev.content.summary||'',snippet:ev.content.snippet||'',note:ev.user?.note||'',quote:ev.user?.quote||''};
       return fm+'\n\n'+renderExportTemplate(this.template,values);
@@ -3588,7 +3588,7 @@ const WordExporter={
     const stale=verdictStale(word,events);
     const shift=cognitiveShift(word);
     const wikiCanonTitle=word.wiki?.title&&word.wiki.title.trim().toLowerCase()!==word.term.trim().toLowerCase()?word.wiki.title:null;
-    const fm=['---',`term: ${ys(word.term)}`,`lang: ${word.lang||'en'}`,wikiCanonTitle?`wiki_title: ${ys(wikiCanonTitle)}`:null,word.note?`intent: ${ys(word.note)}`:null,(word.questionHistory||[]).length?`question_revisions: ${(word.questionHistory||[]).length}`:null,(word.verdictHistory||[]).length?`verdict_revisions: ${(word.verdictHistory||[]).length}`:null,`prior_belief: ${priorBeliefOf(word)}`,`generated_at: ${isoDate(Date.now())}`,`items: ${events.length}`,`unreviewed: ${fresh.length}`,`sources: ${srcList}`,showGaps?`silent: ${gaps.silent.join(', ')}`:null,showErrors?`failed: ${gaps.errored.map(e=>e.label).join(', ')}`:null,related.length?`related: ${related.map(r=>r.normalized).join(', ')}`:null,word.lastCollectedAt?`last_collected: ${isoDate(word.lastCollectedAt)}`:null,word.verdict?.status&&word.verdict.status!=='open'?`verdict_status: ${word.verdict.status}`:null,word.verdict?.note?`verdict_note: ${ys(word.verdict.note)}`:null,word.falsifier?`falsifier: ${ys(word.falsifier)}`:null,stale>0?`reexamine: ${stale}`:null,'---'].filter(Boolean).join('\n');
+    const fm=['---',`term: ${ys(word.term)}`,`lang: ${ys(word.lang||'en')}`,wikiCanonTitle?`wiki_title: ${ys(wikiCanonTitle)}`:null,word.note?`intent: ${ys(word.note)}`:null,(word.questionHistory||[]).length?`question_revisions: ${(word.questionHistory||[]).length}`:null,(word.verdictHistory||[]).length?`verdict_revisions: ${(word.verdictHistory||[]).length}`:null,`prior_belief: ${ys(priorBeliefOf(word))}`,`generated_at: ${isoDate(Date.now())}`,`items: ${events.length}`,`unreviewed: ${fresh.length}`,`sources: ${ys(srcList)}`,showGaps?`silent: ${ys(gaps.silent.join(', '))}`:null,showErrors?`failed: ${ys(gaps.errored.map(e=>e.label).join(', '))}`:null,related.length?`related: ${ys(related.map(r=>r.normalized).join(', '))}`:null,word.lastCollectedAt?`last_collected: ${isoDate(word.lastCollectedAt)}`:null,word.verdict?.status&&word.verdict.status!=='open'?`verdict_status: ${ys(word.verdict.status)}`:null,word.verdict?.note?`verdict_note: ${ys(word.verdict.note)}`:null,word.falsifier?`falsifier: ${ys(word.falsifier)}`:null,stale>0?`reexamine: ${stale}`:null,'---'].filter(Boolean).join('\n');
     const parts=[fm,'',`# ${word.term}`,''];
     if(word.note)parts.push(`> ${word.note}`,'');
     // 問いの変遷(elenchus): 旧い定式化があれば、問いがどう彫琢されたかを記録。
@@ -3919,7 +3919,7 @@ function wordResultHtml(w,score){
   const noteEx=w.note?`<p style="font-size:13px;color:var(--fg-2);margin:4px 0 0;">${escapeHtml(w.note.length>120?w.note.slice(0,120)+'…':w.note)}</p>`:'';
   const vd=VERDICT_DEFS.find(d=>d.key===verdictOf(w))||VERDICT_DEFS[0];
   const vlabel=currentLang==='ja'?vd.ja:vd.en;
-  const vBadge=`<span class="word-verdict v-${verdictOf(w)}" style="font-size:11px;padding:2px 6px;">${vlabel}</span>`;
+  const vBadge=`<span class="word-verdict v-${escapeAttr(verdictOf(w))}" style="font-size:11px;padding:2px 6px;">${vlabel}</span>`;
   const cntTitle=currentLang==='ja'?`収集時の取得件数: ${w.lastFetched}`:`fetched at last collection: ${w.lastFetched}`;
   const cntBadge=w.lastFetched?`<span title="${escapeAttr(cntTitle)}" aria-label="${escapeAttr(cntTitle)}" style="color:var(--fg-3);font-family:var(--font-mono);font-size:11px;">${w.lastFetched}</span>`:'';
   return`<article class="card" style="border-left:3px solid var(--accent);" role="article" aria-label="${escapeAttr(currentLang==='ja'?`単語: ${w.term}`:`Word: ${w.term}`)}"><div class="meta"><span class="source" style="color:var(--accent);">${currentLang==='ja'?'単語':'word'}</span>${vBadge}${cntBadge}${scoreStr?`<span style="font-family:var(--font-mono);font-size:11px;">${scoreStr}</span>`:''}</div><h2 style="font-size:16px;margin:0;"><button class="word-res-link" data-wres="${escapeAttr(w.normalized)}">${escapeHtml(w.term)}</button></h2>${noteEx}</article>`;
@@ -3936,9 +3936,9 @@ function cardHtml(ev,scoreHit){
   const kwm=ev.meta.keywordMatched;
   const watchBadge=(kwm?.watch?.length>0)?`<span class="watch-badge" title="${escapeAttr(kwm.watch.join(', '))}">[${t('kw.watched.badge')}]</span>`:'';
   const blockBadge=(kwm?.block?.length>0)?`<span class="block-badge" title="${escapeAttr(kwm.block.join(', '))}">[${t('kw.blocked.badge')}]</span>`:'';
-  return`<article class="${cls}" data-id="${ev.id}" role="article" aria-labelledby="title-${ev.id}">
+  return`<article class="${cls}" data-id="${escapeAttr(ev.id)}" role="article" aria-labelledby="title-${escapeAttr(ev.id)}">
     <div class="meta"><span class="source${isShare?' share':''}" data-filter-source="${escapeAttr(ev.source.id)}">${escapeHtml(ev.source.name)}</span><span>${fmtTime(ev.publishedAt||ev.timestamp)}</span>${ev.meta.author?`<span>${escapeHtml(ev.meta.author)}</span>`:''} ${scoreTag}${exportedBadge}${watchBadge}${blockBadge}</div>
-    <h2 id="title-${ev.id}"><a href="${escapeHtml(safeHref(ev.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.content.title)}</a></h2>
+    <h2 id="title-${escapeAttr(ev.id)}"><a href="${escapeHtml(safeHref(ev.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.content.title)}</a></h2>
     ${ev.content.snippet?`<p class="snippet">${escapeHtml(ev.content.snippet)}</p>`:''}${summary}${tags?`<div class="tags">${tags}</div>`:''}${vault}
     <div class="actions">
       <button data-act="read" aria-label="Toggle read state">${ev.state.read?'UNREAD':'READ'}</button>
@@ -4008,7 +4008,7 @@ async function renderDigest(){
   }
   const maxWeek=Math.max(1,...week);
 
-  const top3Html=top3.map(ev=>`<article class="card unread" data-id="${ev.id}" style="margin-bottom:8px;">
+  const top3Html=top3.map(ev=>`<article class="card unread" data-id="${escapeAttr(ev.id)}" style="margin-bottom:8px;">
     <div class="meta"><span class="source">${escapeHtml(ev.source.name)}</span><span>${fmtTime(ev.publishedAt||ev.timestamp)}</span></div>
     <h2><a href="${escapeHtml(safeHref(ev.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.content.title)}</a></h2>
     ${ev.content.summary?`<div class="summary">${escapeHtml(ev.content.summary)}</div>`:''}
@@ -4135,45 +4135,45 @@ async function renderWords(){
     const tag='word:'+w.normalized;
     const items=all.filter(e=>(e.meta.autoTags||[]).includes(tag)&&!e.state.archived).sort((a,b)=>(b.publishedAt||b.timestamp)-(a.publishedAt||a.timestamp));
     const allItemCards=items.map((ev,i)=>i<5?cardHtml(ev):`<div class="word-item-hidden">${cardHtml(ev)}</div>`).join('');
-    const showMoreBtn=items.length>5?`<button class="word-sort-btn" data-wact="showmore" data-id="${w.id}" style="margin:4px 0;">${currentLang==='ja'?`${items.length-5} 件さらに表示`:`show ${items.length-5} more`}</button>`:'';
+    const showMoreBtn=items.length>5?`<button class="word-sort-btn" data-wact="showmore" data-id="${escapeAttr(w.id)}" style="margin:4px 0;">${currentLang==='ja'?`${items.length-5} 件さらに表示`:`show ${items.length-5} more`}</button>`:'';
     const recent=items.slice(0,5);
     const newCount=newSinceReview(items,w.reviewedAt).length;
     const wikiStale=w.wiki?.fetchedAt&&(Date.now()-w.wiki.fetchedAt>WIKI_STALE_MS);
-    const wikiRefreshBtn=wikiStale?`<button class="word-stale" data-wact="refreshwiki" data-id="${w.id}">${currentLang==='ja'?'定義を更新':'Refresh definition'}</button>`:'';
+    const wikiRefreshBtn=wikiStale?`<button class="word-stale" data-wact="refreshwiki" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'定義を更新':'Refresh definition'}</button>`:'';
     const wikiThumb=w.wiki?.thumbnail?`<img class="word-wiki-thumb" src="${escapeHtml(w.wiki.thumbnail)}" alt="" loading="lazy">`:''
     const wikiCanon=w.wiki?.title&&w.wiki.title.trim().toLowerCase()!==w.term.trim().toLowerCase()?`<div class="word-wiki-canon">${currentLang==='ja'?'記事:':'article:'} <em>${escapeHtml(w.wiki.title)}</em></div>`:'';
-    const wiki=w.wiki?.extract?`<div class="word-wiki"><div class="word-wiki-inner">${wikiThumb}<div>${wikiCanon}<p>${escapeHtml(w.wiki.extract)}</p><div style="display:flex;align-items:center;gap:12px;">${w.wiki.url?`<a href="${escapeHtml(safeHref(w.wiki.url))}" target="_blank" rel="noopener noreferrer">Wikipedia</a>`:''} ${wikiRefreshBtn}</div></div></div></div>`:(w.sources?.wikipedia?`<div class="word-wiki" style="color:var(--fg-3);">${wikiRefreshBtn||`<button class="word-stale" data-wact="refreshwiki" data-id="${w.id}">${currentLang==='ja'?'定義を取得':'Fetch definition'}</button>`}</div>`:'');
+    const wiki=w.wiki?.extract?`<div class="word-wiki"><div class="word-wiki-inner">${wikiThumb}<div>${wikiCanon}<p>${escapeHtml(w.wiki.extract)}</p><div style="display:flex;align-items:center;gap:12px;">${w.wiki.url?`<a href="${escapeHtml(safeHref(w.wiki.url))}" target="_blank" rel="noopener noreferrer">Wikipedia</a>`:''} ${wikiRefreshBtn}</div></div></div></div>`:(w.sources?.wikipedia?`<div class="word-wiki" style="color:var(--fg-3);">${wikiRefreshBtn||`<button class="word-stale" data-wact="refreshwiki" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'定義を取得':'Fetch definition'}</button>`}</div>`:'');
     const newBadge=newCount>0?` <span class="word-new">${newCount} ${currentLang==='ja'?'新着':'new'}</span>`:'';
     // 問いの彫琢: 問いは編集可能で、旧い定式化は履歴に残る。
     const revisions=(w.questionHistory||[]).length;
     const revisedTag=revisions>0?`<span class="word-revised" title="${escapeAttr(currentLang==='ja'?`${revisions}回 推敲`:`refined ${revisions}x`)}">${currentLang==='ja'?`推敲 ${revisions}`:`rev ${revisions}`}</span>`:'';
     const noteText=w.note?escapeHtml(w.note):`<span class="word-note-empty">${currentLang==='ja'?'問い未設定':'no question yet'}</span>`;
-    const refineBtn=`<button class="word-refine-btn" data-wact="refineq" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?'問いを彫琢':'refine question')}">${currentLang==='ja'?'彫琢':'refine'}</button>`;
+    const refineBtn=`<button class="word-refine-btn" data-wact="refineq" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'問いを彫琢':'refine question')}">${currentLang==='ja'?'彫琢':'refine'}</button>`;
     const noteLine=`<p class="word-note">${noteText}${revisedTag}${refineBtn}</p>`;
-    const refineRow=`<div class="word-refine" data-refine="${w.id}" style="display:none;"><input type="text" value="${escapeAttr(w.note||'')}" data-rqinput="${escapeAttr(w.id)}" maxlength="200" enterkeyhint="done" aria-label="${escapeAttr(currentLang==='ja'?'問いを彫琢':'refine the question')}"><button data-wact="saveq" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wact="cancelq" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'取消':'cancel')}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
+    const refineRow=`<div class="word-refine" data-refine="${escapeAttr(w.id)}" style="display:none;"><input type="text" value="${escapeAttr(w.note||'')}" data-rqinput="${escapeAttr(w.id)}" maxlength="200" enterkeyhint="done" aria-label="${escapeAttr(currentLang==='ja'?'問いを彫琢':'refine the question')}"><button data-wact="saveq" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wact="cancelq" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'取消':'cancel')}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
     const vdef=VERDICT_DEFS.find(d=>d.key===verdictOf(w))||VERDICT_DEFS[0];
     const vlabel=currentLang==='ja'?vdef.ja:vdef.en;
-    const verdictPill=`<button class="word-verdict v-${verdictOf(w)}" data-wact="setverd" data-id="${w.id}" title="${currentLang==='ja'?'裁決サイクル':'cycle verdict'}" aria-label="${currentLang==='ja'?`裁決: ${vlabel}。クリックで変更`:`verdict: ${vlabel}. Click to cycle`}">${vlabel}</button>`;
+    const verdictPill=`<button class="word-verdict v-${escapeAttr(verdictOf(w))}" data-wact="setverd" data-id="${escapeAttr(w.id)}" title="${currentLang==='ja'?'裁決サイクル':'cycle verdict'}" aria-label="${currentLang==='ja'?`裁決: ${vlabel}。クリックで変更`:`verdict: ${vlabel}. Click to cycle`}">${vlabel}</button>`;
     // 再検討バッジ: 裁決後に新証拠が来たら結論を問い直す合図。
     const stale=verdictStale(w,items);
     const reexamineLabel=currentLang==='ja'?`裁決後に到来した新証拠。結論を問い直す`:`new evidence since your verdict — re-open the inquiry`;
-    const reexamineBadge=stale>0?`<button class="word-reexamine" data-wact="reexamine" data-id="${w.id}" title="${reexamineLabel}" aria-label="${currentLang==='ja'?`再検討 ${stale}件: ${reexamineLabel}`:`re-examine ${stale}: ${reexamineLabel}`}">${currentLang==='ja'?'再検討':'re-examine'} ${stale}</button>`:'';
+    const reexamineBadge=stale>0?`<button class="word-reexamine" data-wact="reexamine" data-id="${escapeAttr(w.id)}" title="${reexamineLabel}" aria-label="${currentLang==='ja'?`再検討 ${stale}件: ${reexamineLabel}`:`re-examine ${stale}: ${reexamineLabel}`}">${currentLang==='ja'?'再検討':'re-examine'} ${stale}</button>`:'';
     // 裁決の理由: なぜその結論かを author できる。open のうちは出さない(まだ結論がない)。
     const vnEditable=verdictOf(w)!=='open';
     const vnText=w.verdict?.note;
     const vnAddLabel=currentLang==='ja'?'理由を記す':'add rationale';
     const vnEditLabel=currentLang==='ja'?'理由を編集':'edit rationale';
-    const vnBtn=vnEditable?`<button class="word-refine-btn" data-wact="editverd" data-id="${w.id}" aria-label="${escapeAttr(vnText?vnEditLabel:vnAddLabel)}">${vnText?(currentLang==='ja'?'編集':'edit'):(currentLang==='ja'?'+理由':'+ why')}</button>`:'';
+    const vnBtn=vnEditable?`<button class="word-refine-btn" data-wact="editverd" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(vnText?vnEditLabel:vnAddLabel)}">${vnText?(currentLang==='ja'?'編集':'edit'):(currentLang==='ja'?'+理由':'+ why')}</button>`:'';
     const verdictNote=vnText?`<p class="word-note" style="color:var(--fg-2);">${escapeHtml(vnText)}${vnBtn}</p>`:(vnEditable?`<p class="word-note"><span class="word-note-empty">${currentLang==='ja'?'裁決の理由 未記入':'no rationale yet'}</span>${vnBtn}</p>`:'');
-    const verdictNoteRow=`<div class="word-refine" data-vnedit="${w.id}" style="display:none;"><input type="text" value="${escapeAttr(w.verdict?.note||'')}" data-vninput="${escapeAttr(w.id)}" maxlength="280" enterkeyhint="done" placeholder="${escapeAttr(currentLang==='ja'?'なぜこの裁決か...':'why this verdict...')}" aria-label="${escapeAttr(vnEditLabel)}"><button data-wact="savevn" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wact="cancelvn" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'取消':'cancel')}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
+    const verdictNoteRow=`<div class="word-refine" data-vnedit="${escapeAttr(w.id)}" style="display:none;"><input type="text" value="${escapeAttr(w.verdict?.note||'')}" data-vninput="${escapeAttr(w.id)}" maxlength="280" enterkeyhint="done" placeholder="${escapeAttr(currentLang==='ja'?'なぜこの裁決か...':'why this verdict...')}" aria-label="${escapeAttr(vnEditLabel)}"><button data-wact="savevn" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wact="cancelvn" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'取消':'cancel')}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
     // 反証条件(可謬性): 「何があれば覆るか」を予め述べる。非 open の裁決でのみ author 可能。
     const fsText=w.falsifier;
     const fsAddLabel=currentLang==='ja'?'反証条件を記す':'add falsifier';
     const fsEditLabel=currentLang==='ja'?'反証条件を編集':'edit falsifier';
-    const fsBtn=vnEditable?`<button class="word-refine-btn" data-wact="editfals" data-id="${w.id}" aria-label="${escapeAttr(fsText?fsEditLabel:fsAddLabel)}">${fsText?(currentLang==='ja'?'編集':'edit'):(currentLang==='ja'?'+反証':'+ falsifier')}</button>`:'';
+    const fsBtn=vnEditable?`<button class="word-refine-btn" data-wact="editfals" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(fsText?fsEditLabel:fsAddLabel)}">${fsText?(currentLang==='ja'?'編集':'edit'):(currentLang==='ja'?'+反証':'+ falsifier')}</button>`:'';
     const fsPrefix=currentLang==='ja'?'覆る条件: ':'changes if: ';
     const falsifierLine=fsText?`<p class="word-falsifier" title="${escapeAttr(currentLang==='ja'?'反証条件(可謬性)':'falsification condition')}">${escapeHtml(fsPrefix)}${escapeHtml(fsText)}${fsBtn}</p>`:(vnEditable?`<p class="word-note"><span class="word-note-empty">${currentLang==='ja'?'反証条件 未記入 — 何があれば覆るか?':'no falsifier — what would change your mind?'}</span>${fsBtn}</p>`:'');
-    const falsifierRow=`<div class="word-refine" data-fsedit="${w.id}" style="display:none;"><input type="text" value="${escapeAttr(w.falsifier||'')}" data-fsinput="${escapeAttr(w.id)}" maxlength="280" enterkeyhint="done" placeholder="${escapeAttr(currentLang==='ja'?'何があれば結論を覆すか...':'what would change your mind...')}" aria-label="${escapeAttr(fsEditLabel)}"><button data-wact="savefals" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wact="cancelfals" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'取消':'cancel')}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
+    const falsifierRow=`<div class="word-refine" data-fsedit="${escapeAttr(w.id)}" style="display:none;"><input type="text" value="${escapeAttr(w.falsifier||'')}" data-fsinput="${escapeAttr(w.id)}" maxlength="280" enterkeyhint="done" placeholder="${escapeAttr(currentLang==='ja'?'何があれば結論を覆すか...':'what would change your mind...')}" aria-label="${escapeAttr(fsEditLabel)}"><button data-wact="savefals" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wact="cancelfals" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'取消':'cancel')}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
     // 問い群(残余問題): ユーザーが記録する問い。解決は削除ではなく resolvedAt で記録し、
     // 取り消し線で残す(アポリア→解決の弧)。未解決を先、解決済みを後に並べる。
     const qsAll=[...(w.questions||[])].reverse(); // most-recent first
@@ -4188,8 +4188,8 @@ async function renderWords(){
       const qhTitle=escapeAttr(qh.map(h=>h.ev.content.title||'(untitled)').join(' / '));
       const qHint=qh.length?`<a href="${escapeAttr(safeHref(qh[0].ev.url))}" target="_blank" rel="noopener noreferrer" class="word-q-hit" title="${qhTitle}">${escapeHtml(t('word.qhits'))} ${qh.length}</a>`:'';
       const txt=done?`<span style="flex:1" class="word-q-done">${escapeHtml(q.text)}</span>`:`<span style="flex:1">${escapeHtml(q.text)}${qHint}</span>`;
-      const rBtn=`<button class="word-q-resolve${done?' resolved':''}" data-wact="resolveq" data-id="${w.id}" data-qid="${escapeAttr(q.id)}" title="${done?qReopenLabel:qResolveLabel}" aria-label="${done?qReopenLabel:qResolveLabel}" aria-pressed="${done}">&check;</button>`;
-      return `<li${done?' class="q-resolved"':''}>${txt}${rBtn}<button class="word-q-del" data-wact="delq" data-id="${w.id}" data-qid="${escapeAttr(q.id)}" title="${qDelLabel}" aria-label="${qDelLabel}">&times;</button></li>`;
+      const rBtn=`<button class="word-q-resolve${done?' resolved':''}" data-wact="resolveq" data-id="${escapeAttr(w.id)}" data-qid="${escapeAttr(q.id)}" title="${done?qReopenLabel:qResolveLabel}" aria-label="${done?qReopenLabel:qResolveLabel}" aria-pressed="${done}">&check;</button>`;
+      return `<li${done?' class="q-resolved"':''}>${txt}${rBtn}<button class="word-q-del" data-wact="delq" data-id="${escapeAttr(w.id)}" data-qid="${escapeAttr(q.id)}" title="${qDelLabel}" aria-label="${qDelLabel}">&times;</button></li>`;
     }).join('')}</ul>`:'';
     const qPh=escapeAttr(currentLang==='ja'?'未解決の問いを追加...':'Add an open question...');
     const qAdd=`<div class="word-q-add"><input type="text" placeholder="${qPh}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} への未解決の問い`:`open question for ${w.term}`)}" enterkeyhint="done" data-wqinput="${escapeAttr(w.id)}" maxlength="200"><button data-wact="addq" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?'問いを追加':'add question')}">${currentLang==='ja'?'問い追加':'+ Q'}</button></div>`;
@@ -4219,7 +4219,7 @@ async function renderWords(){
     const relLine=related.length?`<div class="word-rel" title="${currentLang==='ja'?'関連する登録語':'related watchwords'}">${currentLang==='ja'?'関連':'related'}: ${related.map(r=>`<button class="word-rel-chip" data-wact="relfilter" data-norm="${escapeAttr(r.normalized)}" aria-label="${escapeAttr(currentLang==='ja'?`関連語 ${r.term} で絞り込む(${r.count}件)`:`filter by related word ${r.term} (${r.count})`)}">${escapeHtml(r.term)} ${r.count}</button>`).join('')}</div>`:'';
     const langNote=w.lang&&w.lang!==currentLang?` · [${w.lang}]`:'';
     const meta=`${items.length} ${currentLang==='ja'?'件':'items'}${w.lastCollectedAt?` · ${currentLang==='ja'?'最終収集':'last'} ${fmtTime(w.lastCollectedAt)}`:''}${langNote}`;
-    sections.push(`<section class="word-section" data-word="${w.id}" data-wnorm="${escapeAttr(w.normalized)}" data-wsearch="${escapeAttr(wnfHay(w))}">
+    sections.push(`<section class="word-section" data-word="${escapeAttr(w.id)}" data-wnorm="${escapeAttr(w.normalized)}" data-wsearch="${escapeAttr(wnfHay(w))}">
       <div class="word-head"><h2>${escapeHtml(w.term)}${newBadge}${verdictPill}${reexamineBadge}${w.enabled===false?` <span class="word-off">(${currentLang==='ja'?'無効':'off'})</span>`:''}</h2><span class="word-meta">${meta}</span></div>
       ${noteLine}
       ${refineRow}
@@ -4238,13 +4238,13 @@ async function renderWords(){
       ${elenchusBlock}
       ${wiki}
       <div class="word-actions">
-        <button data-wact="collect" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} を収集`:`collect ${w.term}`)}">${t('word.collect')}</button>
-        ${newCount>0?`<button data-wact="reviewed" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} を確認済みにする`:`mark ${w.term} as reviewed`)}">${t('word.reviewed')}</button>`:''}
-        <button data-wact="filter" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} で絞り込む`:`filter by ${w.term}`)}">${t('word.filter')}</button>
-        <button data-wact="copy" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} のドシエをコピー`:`copy dossier for ${w.term}`)}">${currentLang==='ja'?'コピー':'COPY MD'}</button>
-        <button data-wact="md" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} をMarkdown出力`:`export ${w.term} as Markdown`)}">DOSSIER MD</button>
-        <button data-wact="json" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} をJSON出力`:`export ${w.term} as JSON`)}">JSON</button>
-        <button data-wact="vault" data-id="${w.id}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} をVaultへ書き出し`:`export ${w.term} to vault`)}">VAULT</button>
+        <button data-wact="collect" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} を収集`:`collect ${w.term}`)}">${t('word.collect')}</button>
+        ${newCount>0?`<button data-wact="reviewed" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} を確認済みにする`:`mark ${w.term} as reviewed`)}">${t('word.reviewed')}</button>`:''}
+        <button data-wact="filter" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} で絞り込む`:`filter by ${w.term}`)}">${t('word.filter')}</button>
+        <button data-wact="copy" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} のドシエをコピー`:`copy dossier for ${w.term}`)}">${currentLang==='ja'?'コピー':'COPY MD'}</button>
+        <button data-wact="md" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} をMarkdown出力`:`export ${w.term} as Markdown`)}">DOSSIER MD</button>
+        <button data-wact="json" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} をJSON出力`:`export ${w.term} as JSON`)}">JSON</button>
+        <button data-wact="vault" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(currentLang==='ja'?`${w.term} をVaultへ書き出し`:`export ${w.term} to vault`)}">VAULT</button>
       </div>
       ${items.length?allItemCards+showMoreBtn:`<div class="word-empty">${currentLang==='ja'?'まだ収集なし — COLLECTを実行':'nothing collected yet — run COLLECT'}</div>`}
     </section>`);
@@ -4937,19 +4937,19 @@ async function renderWordList(){
   const all=await Store.allEvents();
   const countFor=(w)=>{const tag='word:'+w.normalized;return all.filter(e=>(e.meta.autoTags||[]).includes(tag)&&!e.state.archived).length;};
   $('#word-list').innerHTML=words.map(w=>{
-    const srcToggles=srcDefs.map(s=>`<label><input type="checkbox" data-wmsrc="${s.key}" data-id="${w.id}"${w.sources?.[s.key]?' checked':''}> ${s.label}</label>`).join('');
+    const srcToggles=srcDefs.map(s=>`<label><input type="checkbox" data-wmsrc="${s.key}" data-id="${escapeAttr(w.id)}"${w.sources?.[s.key]?' checked':''}> ${s.label}</label>`).join('');
     const notePreview=w.note?`<div class="word-row-note">${escapeHtml(w.note.length>80?w.note.slice(0,80)+'…':w.note)}</div>`:'';
     const renameLabel=currentLang==='ja'?'用語を変更':'rename term';
-    const renameRow=`<div class="word-refine" data-wrename="${w.id}" style="display:none;"><input type="text" value="${escapeAttr(w.term)}" data-wrinput="${escapeAttr(w.id)}" maxlength="120" enterkeyhint="done" aria-label="${escapeAttr(renameLabel)}"><button data-wmact="saverename" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wmact="cancelrename" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
-    return `<div class="word-row" data-id="${w.id}">
+    const renameRow=`<div class="word-refine" data-wrename="${escapeAttr(w.id)}" style="display:none;"><input type="text" value="${escapeAttr(w.term)}" data-wrinput="${escapeAttr(w.id)}" maxlength="120" enterkeyhint="done" aria-label="${escapeAttr(renameLabel)}"><button data-wmact="saverename" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'保存':'Save'}</button><button data-wmact="cancelrename" data-id="${escapeAttr(w.id)}">${currentLang==='ja'?'取消':'cancel'}</button></div>`;
+    return `<div class="word-row" data-id="${escapeAttr(w.id)}">
       <div class="word-row-top">
         <strong${w.enabled===false?' style="opacity:.5;"':''}>${escapeHtml(w.term)}</strong>
         <span style="color:var(--fg-3);">· ${countFor(w)} ${currentLang==='ja'?'件':'items'}${w.lastCollectedAt?` · ${fmtTime(w.lastCollectedAt)}`:(` · <span style="color:var(--accent);">${currentLang==='ja'?'未収集':'not collected'}</span>`)}</span>
         <div class="word-row-actions">
-          <button data-wmact="rename" data-id="${w.id}" aria-label="${escapeAttr(renameLabel)}">${currentLang==='ja'?'改名':'RENAME'}</button>
-          <button data-wmact="toggle" data-id="${w.id}">${w.enabled===false?'ON':'OFF'}</button>
-          <button data-wmact="collect" data-id="${w.id}">COLLECT</button>
-          <button data-wmact="delete" data-id="${w.id}">DEL</button>
+          <button data-wmact="rename" data-id="${escapeAttr(w.id)}" aria-label="${escapeAttr(renameLabel)}">${currentLang==='ja'?'改名':'RENAME'}</button>
+          <button data-wmact="toggle" data-id="${escapeAttr(w.id)}">${w.enabled===false?'ON':'OFF'}</button>
+          <button data-wmact="collect" data-id="${escapeAttr(w.id)}">COLLECT</button>
+          <button data-wmact="delete" data-id="${escapeAttr(w.id)}">DEL</button>
         </div>
       </div>
       ${renameRow}

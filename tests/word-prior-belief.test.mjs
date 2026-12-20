@@ -148,7 +148,7 @@ describe('prior-belief wiring (index.html)', () => {
     expect(html).toContain("priorBelief=$('#word-prior').value");
   });
   it('includes prior_belief in dossier frontmatter', () => {
-    expect(html).toContain('prior_belief: ${priorBeliefOf(word)}');
+    expect(html).toContain('prior_belief: ${ys(priorBeliefOf(word))}');
   });
   it('includes the shift section in the dossier', () => {
     expect(html).toContain('## 認識の変容');

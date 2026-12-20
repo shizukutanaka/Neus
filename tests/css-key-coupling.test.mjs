@@ -6,7 +6,7 @@
 //
 // ただし**その調べ方に落とし穴があった**。素朴な走査は 13 個を「未使用」と報告する:
 //
-//   .v-open / .v-converging / .v-answered / .v-suspended   ← `class="word-verdict v-${verdictOf(w)}"`
+//   .v-open / .v-converging / .v-answered / .v-suspended   ← `class="word-verdict v-${escapeAttr(verdictOf(w))}"`
 //   .tier-research                                          ← `class="word-prov-tier tier-${tb.tier}"`
 //   (ほか8件は spread/テンプレート越しの関数呼び出し)
 //
@@ -44,7 +44,7 @@ describe('verdict pill classes match VERDICT_DEFS in both directions', () => {
 
   it('the class is composed from the key at runtime, which is why it looks unused', () => {
     // If this composition ever changes, the checks below stop meaning anything.
-    expect(html).toContain('class="word-verdict v-${verdictOf(w)}"');
+    expect(html).toContain('class="word-verdict v-${escapeAttr(verdictOf(w))}"');
   });
 
   it('every verdict key has a style rule — adding a key must not ship an unstyled pill', () => {

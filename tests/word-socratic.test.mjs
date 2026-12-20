@@ -313,11 +313,11 @@ describe('verdictStale / cognitiveShift / socraticPrompts wiring (index.html)', 
   });
 
   it('includes prior_belief in dossier frontmatter', () => {
-    expect(html).toContain('`prior_belief: ${priorBeliefOf(word)}`');
+    expect(html).toContain('`prior_belief: ${ys(priorBeliefOf(word))}`');
   });
 
   it('includes verdict_status in dossier frontmatter when not open', () => {
-    expect(html).toContain("verdict_status: ${word.verdict.status}");
+    expect(html).toContain("verdict_status: ${ys(word.verdict.status)}");
   });
 
   it('includes verdict_note in dossier frontmatter when present', () => {
