@@ -107,6 +107,8 @@ describe('OPML import source.name cap wiring', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const handler = html.slice(start, end);
-    expect(handler).toContain('await Store.putSource({id:uuid(),url:p.url,name:capTitle(p.name),enabled:true,addedAt:Date.now()});');
+    expect(handler).toContain('const rec={id:uuid(),url:p.url,name:capTitle(p.name),enabled:true,addedAt:Date.now()};');
+    expect(handler).toContain('await Store.putSource(rec);');
+    expect(handler.indexOf('name:capTitle(p.name)')).toBeLessThan(handler.indexOf('await Store.putSource(rec);'));
   });
 });
