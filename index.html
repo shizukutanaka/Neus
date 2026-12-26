@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-NZS2qHlSackxCFtX6OFPdfps40GnYKnddnNUxTy9mrY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tREifrDxjCw+SFsQeJpiVo7MCEN30s9jvc1OQpefKx4=' 'sha256-wzvm8YiNREcyVTgDXUUvtxno8qy027P7PjdxB2BvD3Q='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 https://api.anthropic.com https://api.openai.com https://dashscope.aliyuncs.com https://generativelanguage.googleapis.com https://open.bigmodel.cn https://*.workers.dev; img-src 'self' data: blob: https://upload.wikimedia.org; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <title>Neus — Personal Information Hub</title>
 <meta name="description" content="Serverless personal information hub. Local-first, encryption-ready, plugin-extensible.">
 <meta name="application-name" content="Neus">
@@ -3813,7 +3813,7 @@ const WordExporter={
       word.id=existing.id; // 既存IDを維持し word: タグの整合を保つ
     }
     await Store.putWord(word);FTSIndex.addWord(word);
-    let imported=0;
+    let imported=0,writeFailed=0;
     for(const ev of (Array.isArray(dump.items)?dump.items:[])){
       if(!ev||!ev.hash||!ev.id)continue;
       if(!validEvent(ev))continue;
@@ -3821,11 +3821,17 @@ const WordExporter={
       const wasImported=await withHashGate(ev.hash,async()=>{
         if(await Store.findByHash(ev.hash))return false;
         await Store.putEvent(ev);FTSIndex.add(ev);return true;
+      }).catch(err=>{
+        writeFailed++;
+        if(isStorageError(err))Bus.publish('storage.write-failed',{err});
+        console.error('[word-import] item write failed:',err);
+        return false;
       });
       if(wasImported)imported++;
     }
     await renderWordList();await refreshCounts();await renderView();
-    toast(currentLang==='ja'?`「${word.term}」を取込(${imported}件)`:`imported "${word.term}" (${imported} items)`,'ok');
+    const summary=currentLang==='ja'?`「${word.term}」を取込(${imported}件)`:`imported "${word.term}" (${imported} items)`;
+    toast(writeFailed>0?(currentLang==='ja'?`${summary}、${writeFailed}件保存失敗`:`${summary}, failed to save ${writeFailed}`):summary,writeFailed>0?'err':'ok');
   },
 };
 
